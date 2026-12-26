@@ -1,0 +1,3161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>扣边边模拟器 3D - 挑战班主任权威</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #111827;
+      font-family: 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    /* 漫画气泡与漂浮伤害文字 */
+    .floating-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 20;
+    }
+
+    .damage-text {
+      position: absolute;
+      font-weight: 900;
+      text-shadow: 0 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+      animation: floatUpFade 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      white-space: nowrap;
+      transform: translate(-50%, -50%);
+    }
+
+    @keyframes floatUpFade {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+      20% { opacity: 1; transform: translate(-50%, -85%) scale(1.25); }
+      100% { opacity: 0; transform: translate(-50%, -180%) scale(0.95); }
+    }
+
+    .comic-bubble {
+      position: absolute;
+      background: #ffffff;
+      color: #111827;
+      font-weight: 900;
+      padding: 6px 12px;
+      border-radius: 16px;
+      border: 3px solid #111827;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+      transform: translate(-50%, -100%);
+      animation: popInOut 2.2s ease-in-out forwards;
+      font-size: 0.9rem;
+    }
+
+    .comic-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 10px 8px 0 8px;
+      border-style: solid;
+      border-color: #111827 transparent transparent transparent;
+    }
+
+    @keyframes popInOut {
+      0% { opacity: 0; transform: translate(-50%, -70%) scale(0.5); }
+      15% { opacity: 1; transform: translate(-50%, -105%) scale(1.08); }
+      25% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+      85% { opacity: 1; transform: translate(-50%, -105%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -130%) scale(0.85); }
+    }
+
+    /* 倒计时大字动画 */
+    @keyframes countdownPop {
+      0% { transform: scale(2.2); opacity: 0; }
+      30% { transform: scale(0.95); opacity: 1; }
+      80% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(0.7); opacity: 0; }
+    }
+
+    .countdown-anim {
+      animation: countdownPop 0.95s ease-out forwards;
+    }
+
+    /* 准星 */
+    #crosshair {
+      position: fixed;
+      width: 34px;
+      height: 34px;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+      transition: transform 0.06s ease-out;
+    }
+
+    /* 按钮立体感 */
+    .game-btn {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+    }
+    .game-btn:active {
+      transform: translateY(3px) scale(0.97);
+    }
+
+    /* 血条光泽 */
+    .hp-bar-shine {
+      background: linear-gradient(90deg, #dc2626 0%, #ef4444 50%, #f97316 100%);
+      box-shadow: inset 0 2px 4px rgba(255,255,255,0.4);
+    }
+
+    /* 屏幕受击红闪 */
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      background: radial-gradient(circle, transparent 50%, rgba(220, 38, 38, 0.65) 100%);
+      opacity: 0;
+      transition: opacity 0.15s ease-out;
+    }
+
+    /* 小奶屁臭气绿雾遮罩 */
+    #stink-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 17;
+      background: radial-gradient(circle, rgba(132, 204, 22, 0.12) 30%, rgba(101, 163, 13, 0.58) 100%);
+      opacity: 0;
+      transition: opacity 0.45s ease-out;
+    }
+
+    /* 玩家装傻台词条动画 */
+    @keyframes speechPop {
+      0% { opacity: 0; transform: translate(-50%, 16px) scale(0.88); }
+      12% { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+      85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
+    }
+    .speech-anim {
+      animation: speechPop 3.1s ease-in-out forwards;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 渲染画布 -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 受击红光遮罩 & 小奶屁臭气遮罩 -->
+  <div id="damage-vignette"></div>
+  <div id="stink-vignette"></div>
+
+  <!-- 玩家装傻台词框 -->
+  <div id="player-speech" class="fixed bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-40 pointer-events-none hidden max-w-[90vw]"></div>
+
+  <!-- 漂浮伤害与气泡层 -->
+  <div id="floating-layer" class="floating-layer"></div>
+
+  <!-- 动态准星 -->
+  <div id="crosshair" class="hidden">
+    <svg viewBox="0 0 40 40" class="w-full h-full drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)]">
+      <circle cx="20" cy="20" r="13" fill="none" stroke="#facc15" stroke-width="2.5" stroke-dasharray="6 4" />
+      <line x1="20" y1="2" x2="20" y2="11" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+      <line x1="20" y1="29" x2="20" y2="38" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+      <line x1="2" y1="20" x2="11" y2="20" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+      <line x1="29" y1="20" x2="38" y2="20" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" />
+      <circle cx="20" cy="20" r="2.5" fill="#ef4444" />
+    </svg>
+  </div>
+
+  <!-- 游戏主 HUD -->
+  <div id="hud" class="fixed inset-0 pointer-events-none z-30 hidden flex-col justify-between p-3 sm:p-5">
+    
+    <!-- 顶部区域 -->
+    <div class="flex items-start justify-between gap-2 w-full">
+      <!-- 左上：当前任务、视角状态与操作提示 -->
+      <div class="bg-slate-900/80 backdrop-blur-md border-2 border-slate-600/80 rounded-2xl p-2.5 sm:p-3.5 text-white shadow-xl max-w-[210px] sm:max-w-[280px]">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm font-bold text-amber-400 tracking-wide">当前任务:</span>
+          <span id="view-mode-badge" class="text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/60 text-sky-300">常规视角</span>
+        </div>
+        <div id="mission-text" class="text-sm sm:text-base font-black text-white mt-0.5 leading-snug">在课桌下偷偷抠屁股边边！</div>
+        <div class="text-[11px] text-slate-300 mt-1.5 hidden sm:block leading-tight">
+          左键/A 抠屁股 · 按住E/按C 转头看细节<br/>右键/空格 扔渣滓 · Q 大招 · R 放小奶屁
+        </div>
+      </div>
+
+      <!-- 中上：倒计时 + 老师权威值血条 / 课间关注度条 -->
+      <div class="flex flex-col items-center flex-1 max-w-xl mx-auto">
+        <!-- 倒计时牌 -->
+        <div id="timer-badge" class="bg-gradient-to-b from-sky-600 to-blue-800 border-2 border-sky-300 text-white font-black text-base sm:text-2xl px-4 sm:px-7 py-1 rounded-b-2xl rounded-t-lg shadow-lg tracking-wider">
+          倒计时: <span id="timer-text">01:30</span>
+        </div>
+
+        <!-- 课间模式面板（仅在 BREAK 模式显示） -->
+        <div id="break-panel" class="hidden w-full max-w-md mt-2 bg-slate-900/85 backdrop-blur-md border-2 border-emerald-400/80 rounded-2xl p-2.5 shadow-xl">
+          <div class="flex justify-between items-center text-xs sm:text-sm font-black text-emerald-300 mb-1">
+            <span id="break-status">☕ 课间休闲中（无老师，自由抠边边）</span>
+            <span>路人注目度: <span id="break-attention-text">0%</span></span>
+          </div>
+          <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+            <div id="break-attention-bar" class="h-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-fuchsia-500 transition-all duration-100" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 察觉度条（仅在 Phase 1 显示） -->
+        <div id="suspicion-panel" class="w-full max-w-md mt-2 bg-slate-900/85 border-2 border-amber-400/80 rounded-2xl p-2.5 shadow-xl">
+          <div class="flex justify-between items-center text-xs sm:text-sm font-black text-amber-300 mb-1">
+            <span id="suspicion-status">【张老师】正在讲课（未察觉）</span>
+            <span>察觉度: <span id="suspicion-text">0%</span></span>
+          </div>
+          <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+            <div id="suspicion-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 权威值 Boss 血条（Phase 3 战斗显示） -->
+        <div id="boss-panel" class="hidden w-full max-w-lg mt-2 bg-slate-900/85 backdrop-blur-md border-2 border-red-500/80 rounded-2xl p-2.5 sm:p-3 shadow-2xl">
+          <div class="flex items-center justify-between text-white font-black text-xs sm:text-base mb-1">
+            <span id="boss-name-text" class="text-amber-300">【班主任·张老师】</span>
+            <span>权威值 (Authority): <span id="authority-text" class="text-red-400">1000 / 1000</span></span>
+          </div>
+          <div class="w-full h-5 sm:h-6 bg-slate-800 rounded-full overflow-hidden border-2 border-slate-700 relative">
+            <div id="authority-bar" class="h-full hp-bar-shine transition-all duration-150 rounded-full" style="width: 100%"></div>
+          </div>
+          <div class="text-[10px] sm:text-xs text-slate-300 text-center mt-1 font-bold">权威值耗尽老师将逃跑！</div>
+        </div>
+      </div>
+
+      <!-- 右上：模式切换、音乐开关与静音按钮 -->
+      <div class="pointer-events-auto flex flex-col items-end gap-1.5">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+          <button id="mode-switch-btn" class="game-btn bg-emerald-600/90 hover:bg-emerald-500 text-white border-2 border-emerald-300 rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-black shadow-lg flex items-center gap-1">
+            <span id="mode-switch-text">☕ 切课间模式</span>
+          </button>
+          <button id="bgm-btn" class="game-btn bg-indigo-700/90 hover:bg-indigo-600 text-white border-2 border-indigo-300 rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1">
+            <span id="bgm-btn-text">🔊 音乐: 开</span>
+          </button>
+          <button id="mute-btn" class="game-btn bg-slate-900/80 hover:bg-slate-800 text-white border-2 border-slate-600 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1.5">
+            <span id="mute-icon">🔊</span>
+            <span class="hidden sm:inline">音效</span>
+          </button>
+        </div>
+        <!-- 当前播放曲目胶囊 -->
+        <div id="bgm-track-pill" class="hidden bg-slate-900/80 backdrop-blur-md border border-indigo-400/70 text-indigo-200 text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shadow-md">
+          🎵 静音中
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央大字提示（3-2-1 倒计时 / 老师暴怒） -->
+    <div id="center-banner" class="fixed inset-0 flex items-center justify-center pointer-events-none z-40"></div>
+
+    <!-- 底部区域 -->
+    <div class="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-2 w-full">
+      
+      <!-- 左下：已收集渣滓 + Combo -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-900/85 backdrop-blur-md border-2 border-amber-400/70 rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 text-white shadow-xl">
+        <div class="text-2xl sm:text-3xl">✨</div>
+        <div>
+          <div class="text-[11px] sm:text-xs text-amber-200 font-bold">已收集渣滓:</div>
+          <div class="text-lg sm:text-2xl font-black text-amber-400 leading-none">
+            <span id="crumbs-text">0</span> <span class="text-xs sm:text-sm text-slate-400">/ 500</span>
+          </div>
+        </div>
+        <div id="combo-badge" class="ml-2 pl-3 border-l border-slate-600 hidden">
+          <div id="combo-text" class="text-base sm:text-xl font-black text-yellow-300 italic leading-none">COMBO x1!</div>
+          <div id="combo-sub" class="text-[10px] sm:text-xs text-orange-300 font-bold mt-0.5">掉渣速度 +0%</div>
+        </div>
+      </div>
+
+      <!-- 中下：可点击的操作按钮（兼容键鼠与触屏/触控板） -->
+      <div class="pointer-events-auto flex flex-wrap justify-center items-center gap-1.5 sm:gap-2.5">
+        <button id="btn-scratch" class="game-btn bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-slate-950 font-black px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-amber-200 shadow-[0_5px_0_#92400e] text-xs sm:text-sm flex flex-col items-center">
+          <span class="text-[10px] sm:text-xs opacity-80">[左键 / A]</span>
+          <span class="text-xs sm:text-base">抠屁股边边</span>
+        </button>
+
+        <button id="btn-look" class="game-btn bg-gradient-to-b from-emerald-400 to-teal-600 hover:from-emerald-300 hover:to-teal-500 text-slate-950 font-black px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-emerald-200 shadow-[0_5px_0_#115e59] text-xs sm:text-sm flex flex-col items-center">
+          <span class="text-[10px] sm:text-xs opacity-80">[按住E / 按C]</span>
+          <span class="text-xs sm:text-base">👀 转头看细节</span>
+        </button>
+
+        <button id="btn-fart" class="game-btn bg-gradient-to-b from-lime-400 to-green-600 hover:from-lime-300 hover:to-green-500 text-slate-950 font-black px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-lime-200 shadow-[0_5px_0_#166534] text-xs sm:text-sm flex flex-col items-center opacity-55">
+          <span class="text-[10px] sm:text-xs opacity-85">[R 键技能]</span>
+          <span id="btn-fart-label" class="text-xs sm:text-base">💨 小奶屁 (0/30)</span>
+        </button>
+
+        <button id="btn-throw" class="game-btn bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 text-white font-black px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-sky-200 shadow-[0_5px_0_#1e3a8a] text-xs sm:text-sm flex flex-col items-center">
+          <span class="text-[10px] sm:text-xs opacity-90">[右键 / 空格]</span>
+          <span class="text-xs sm:text-base">投掷渣滓 (-5)</span>
+        </button>
+
+        <button id="btn-ult" class="game-btn bg-gradient-to-b from-fuchsia-500 to-purple-700 hover:from-fuchsia-400 hover:to-purple-600 text-white font-black px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-fuchsia-200 shadow-[0_5px_0_#581c87] text-xs sm:text-sm flex flex-col items-center opacity-50">
+          <span class="text-[10px] sm:text-xs opacity-90">[Q 键大招]</span>
+          <span class="text-xs sm:text-base">超级屑击 (-50)</span>
+        </button>
+      </div>
+
+      <!-- 右下：同学们助威倍率 -->
+      <div id="cheer-panel" class="bg-slate-900/85 backdrop-blur-md border-2 border-emerald-400/70 rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 text-white shadow-xl text-right">
+        <div class="text-[11px] sm:text-xs text-emerald-300 font-bold">同学们助威中:</div>
+        <div class="text-base sm:text-xl font-black text-white">
+          掉渣倍率 <span id="multiplier-text" class="text-emerald-400">x1.0</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 开始界面遮罩 -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
+    <div class="bg-slate-900/95 border-4 border-amber-400 rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
+      <div class="inline-block bg-amber-400 text-slate-950 font-black text-xs sm:text-sm px-3 py-1 rounded-full mb-3 tracking-wider">
+        3D 第一视角校园整活模拟器
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow-[0_4px_0_#b45309]">
+        扣边边模拟器 3D
+      </h1>
+
+      <!-- 模式选择切换 -->
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button id="mode-class-btn" class="game-btn py-2.5 px-3 rounded-2xl border-2 border-amber-400 bg-amber-500/25 text-white font-black text-sm sm:text-base shadow-md">
+          📚 上课模式
+          <div class="text-[11px] font-medium text-amber-200 mt-0.5">偷抠惹怒老师 · 权威对决</div>
+        </button>
+        <button id="mode-break-btn" class="game-btn py-2.5 px-3 rounded-2xl border-2 border-slate-600 bg-slate-800/70 text-slate-300 font-black text-sm sm:text-base shadow-md">
+          ☕ 课间模式
+          <div class="text-[11px] font-medium text-slate-400 mt-0.5">无老师休闲 · 接受奇怪眼光</div>
+        </button>
+      </div>
+
+      <p id="start-mode-desc" class="text-slate-300 text-sm sm:text-base mt-3.5 leading-relaxed">
+        数学课上，你实在忍不住把手伸到身后，偷偷抠起了<span class="text-amber-300 font-bold">屁股外侧（边边）</span>……<br/>
+        抠满 <span class="text-lime-300 font-bold">30 次</span>可解锁绝招<span class="text-lime-400 font-bold">「小奶屁」</span>，熏翻全班后还能淡定装傻说不是自己放的！
+      </p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 my-4 text-xs text-slate-200 bg-slate-800/80 p-3 rounded-2xl border border-slate-700">
+        <div>
+          <div class="font-black text-amber-400 text-sm">左键 / A</div>
+          <div>抠屁股掉渣</div>
+        </div>
+        <div>
+          <div class="font-black text-emerald-400 text-sm">按住E / C</div>
+          <div>转头看细节</div>
+        </div>
+        <div>
+          <div class="font-black text-lime-400 text-sm">R 键</div>
+          <div>放小奶屁</div>
+        </div>
+        <div>
+          <div class="font-black text-sky-400 text-sm">右键 / 空格</div>
+          <div>投掷渣滓</div>
+        </div>
+        <div class="col-span-2 sm:col-span-1">
+          <div class="font-black text-fuchsia-400 text-sm">Q 键大招</div>
+          <div>超级屑击</div>
+        </div>
+      </div>
+
+      <button id="start-btn" class="game-btn w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-xl sm:text-2xl py-4 rounded-2xl shadow-[0_6px_0_#92400e] border-2 border-yellow-200">
+        🎒 开始上课！
+      </button>
+    </div>
+  </div>
+
+  <!-- 结算界面（胜利 / 失败） -->
+  <div id="end-screen" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900/95 border-4 border-amber-400 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl">
+      <div id="end-emoji" class="text-6xl mb-2">🏆</div>
+      <h2 id="end-title" class="text-3xl sm:text-4xl font-black text-amber-400">权威击溃！</h2>
+      <p id="end-subtitle" class="text-slate-300 text-sm sm:text-base mt-2">张老师丢下教鞭，夺门而出！全班欢呼！</p>
+
+      <div class="bg-slate-800/90 rounded-2xl p-4 my-5 space-y-2 text-sm sm:text-base text-left border border-slate-700">
+        <div class="flex justify-between">
+          <span class="text-slate-400">战斗用时</span>
+          <span id="stat-time" class="font-black text-white">00:42</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">最高连击 (Max Combo)</span>
+          <span id="stat-combo" class="font-black text-yellow-400">x68</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">累计收集渣滓</span>
+          <span id="stat-crumbs" class="font-black text-amber-400">320</span>
+        </div>
+      </div>
+
+      <button id="restart-btn" class="game-btn w-full bg-gradient-to-r from-emerald-400 to-teal-500 hover:brightness-110 text-slate-950 font-black text-xl py-3.5 rounded-2xl shadow-[0_6px_0_#065f46] border-2 border-emerald-200">
+        再抠一局！
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. Web Audio API 程序化音效合成器 (零外部音频依赖)
+    ========================================================================= */
+    const SoundFX = {
+      ctx: null,
+      muted: false,
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+
+      // 抠边边摩擦声 + 清脆掉渣提示音
+      playScratch(combo = 1) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 1. 短促白噪声模拟布料摩擦
+        const bufferSize = this.ctx.sampleRate * 0.08;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1400 + Math.min(combo * 25, 1200), now);
+        filter.Q.value = 1.8;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+
+        // 2. 掉渣清脆小铃声
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'sine';
+        const baseFreq = 520 + Math.min(combo * 14, 550);
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.07);
+        oscGain.gain.setValueAtTime(0.09, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(oscGain);
+        oscGain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      },
+
+      // 投掷呼啸声
+      playThrow(isUlt = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isUlt ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(isUlt ? 420 : 620, now);
+        osc.frequency.exponentialRampToValueAtTime(isUlt ? 110 : 180, now + (isUlt ? 0.35 : 0.14));
+        gain.gain.setValueAtTime(isUlt ? 0.25 : 0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isUlt ? 0.36 : 0.15));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (isUlt ? 0.36 : 0.15));
+      },
+
+      // 狂暴三角尺高速旋转破空音效
+      playRulerThrow() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.26);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(22, now);
+        lfoGain.gain.setValueAtTime(90, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.28);
+        lfo.stop(now + 0.28);
+      },
+
+      // 命中老师音效
+      playHit(isCrit = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isCrit ? 'square' : 'sine';
+        osc.frequency.setValueAtTime(isCrit ? 260 : 180, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+        gain.gain.setValueAtTime(isCrit ? 0.28 : 0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      },
+
+      // 老师暴怒警报
+      playAlarm() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.18].forEach((delay) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(480, now + delay);
+          osc.frequency.linearRampToValueAtTime(720, now + delay + 0.14);
+          gain.gain.setValueAtTime(0.18, now + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + delay);
+          osc.stop(now + delay + 0.16);
+        });
+      },
+
+      // 倒计时提示音
+      playBeep(high = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(high ? 880 : 440, now);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (high ? 0.35 : 0.18));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (high ? 0.35 : 0.18));
+      },
+
+      // 同学好奇发问嘟嘟声
+      playQuestion() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(390, now);
+        osc.frequency.exponentialRampToValueAtTime(660, now + 0.14);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      },
+
+      // 小奶屁：搞笑低频噗噜噜声效
+      playFart() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 低频震动锯齿波 + LFO 抖动模拟“噗噜噜”
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(115, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.52);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(28, now);
+        lfoGain.gain.setValueAtTime(32, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(420, now);
+        filter.Q.value = 3.5;
+
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.58);
+        lfo.stop(now + 0.58);
+      },
+
+      // 玩家吹口哨装傻音效
+      playInnocent() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [659.25, 783.99, 698.46];
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.12);
+          gain.gain.setValueAtTime(0.11, now + i * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.14);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.12);
+          osc.stop(now + i * 0.12 + 0.14);
+        });
+      },
+
+      // 胜利欢呼旋律
+      playVictory() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.12);
+          gain.gain.setValueAtTime(0.2, now + i * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.12);
+          osc.stop(now + i * 0.12 + 0.35);
+        });
+      }
+    };
+
+    /* =========================================================================
+       1.5 Web Audio API 动态多轨背景音乐系统 (BGMManager)
+    ========================================================================= */
+    const BGMManager = {
+      masterGain: null,
+      muted: false,
+      currentTrack: 'NONE', // 'NONE' | 'BREAK' | 'SUSPICION' | 'BATTLE' | 'VICTORY'
+      timerId: null,
+      step: 0,
+      victoryFanfareDone: false,
+      targetVolume: 0.22,
+
+      trackLabels: {
+        NONE: '',
+        BREAK: '🎵 课间悠闲小调',
+        SUSPICION: '🎵 老师察觉！紧张潜行',
+        BATTLE: '🎵 权威决战！高能BGM',
+        RAGE: '🔥 狂暴模式！终极决战',
+        VICTORY: '🎵 胜利凯旋进行曲'
+      },
+
+      ensureGain() {
+        SoundFX.init();
+        if (!SoundFX.ctx) return false;
+        if (!this.masterGain) {
+          this.masterGain = SoundFX.ctx.createGain();
+          this.masterGain.gain.value = 0.0001;
+          this.masterGain.connect(SoundFX.ctx.destination);
+        }
+        return true;
+      },
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.masterGain && SoundFX.ctx) {
+          const now = SoundFX.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(
+            this.muted || this.currentTrack === 'NONE' ? 0.0001 : this.targetVolume,
+            now,
+            0.08
+          );
+        }
+        this.updateUI();
+      },
+
+      updateUI() {
+        if (!dom.bgmBtnText || !dom.bgmTrackPill) return;
+        dom.bgmBtnText.textContent = this.muted ? '🔇 音乐: 关' : '🔊 音乐: 开';
+        if (this.currentTrack === 'NONE' || this.muted) {
+          dom.bgmTrackPill.classList.add('hidden');
+        } else {
+          dom.bgmTrackPill.textContent = this.trackLabels[this.currentTrack] || '';
+          dom.bgmTrackPill.classList.remove('hidden');
+        }
+      },
+
+      // 根据当前游戏状态自动决定应播放的 BGM 轨道
+      syncWithState() {
+        let desired = 'NONE';
+        if (STATE.phase === 'BREAK') {
+          desired = 'BREAK';
+        } else if (STATE.phase === 'INTRO') {
+          desired = STATE.suspicion > 0 ? 'SUSPICION' : 'NONE';
+        } else if (STATE.phase === 'COUNTDOWN') {
+          desired = 'BATTLE';
+        } else if (STATE.phase === 'BATTLE') {
+          desired = STATE.teacherRage ? 'RAGE' : 'BATTLE';
+        } else if (STATE.phase === 'VICTORY') {
+          desired = 'VICTORY';
+        } else {
+          desired = 'NONE';
+        }
+        this.setTrack(desired);
+      },
+
+      setTrack(trackName) {
+        if (this.currentTrack === trackName) return;
+        this.currentTrack = trackName;
+
+        if (this.timerId) {
+          clearInterval(this.timerId);
+          this.timerId = null;
+        }
+
+        if (!this.ensureGain()) {
+          this.updateUI();
+          return;
+        }
+
+        const now = SoundFX.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+
+        if (trackName === 'NONE') {
+          this.masterGain.gain.setTargetAtTime(0.0001, now, 0.18);
+          this.updateUI();
+          return;
+        }
+
+        this.step = 0;
+        this.victoryFanfareDone = false;
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0.0001 : this.targetVolume, now, 0.22);
+
+        if (trackName === 'BREAK') {
+          // ~92 BPM，八分音符步进 ≈ 326ms
+          this.playBreakStep();
+          this.timerId = setInterval(() => this.playBreakStep(), 326);
+        } else if (trackName === 'SUSPICION') {
+          // ~126 BPM，十六分音符步进 ≈ 119ms
+          this.playSuspicionStep();
+          this.timerId = setInterval(() => this.playSuspicionStep(), 119);
+        } else if (trackName === 'BATTLE') {
+          // ~148 BPM，十六分音符步进 ≈ 101ms
+          this.playBattleStep();
+          this.timerId = setInterval(() => this.playBattleStep(), 101);
+        } else if (trackName === 'RAGE') {
+          // ~176 BPM，极速十六分音符步进 ≈ 85ms
+          this.playRageStep();
+          this.timerId = setInterval(() => this.playRageStep(), 85);
+        } else if (trackName === 'VICTORY') {
+          // 凯旋号角前奏 + ~124 BPM 进行曲循环 (八分音符 ≈ 242ms)
+          this.playVictoryFanfare();
+          this.timerId = setInterval(() => this.playVictoryStep(), 242);
+        }
+
+        this.updateUI();
+      },
+
+      // 基础音色合成工具
+      playTone(freq, duration, type = 'sine', vol = 0.2, startOffset = 0, attack = 0.015) {
+        if (!SoundFX.ctx || !this.masterGain || this.muted) return;
+        const t = SoundFX.ctx.currentTime + startOffset;
+        const osc = SoundFX.ctx.createOscillator();
+        const gain = SoundFX.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(vol, t + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + duration + 0.02);
+      },
+
+      playKick(vol = 0.45, startOffset = 0) {
+        if (!SoundFX.ctx || !this.masterGain || this.muted) return;
+        const t = SoundFX.ctx.currentTime + startOffset;
+        const osc = SoundFX.ctx.createOscillator();
+        const gain = SoundFX.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, t);
+        osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.14);
+      },
+
+      playNoisePerc(duration = 0.06, freq = 6000, vol = 0.14, startOffset = 0) {
+        if (!SoundFX.ctx || !this.masterGain || this.muted) return;
+        const t = SoundFX.ctx.currentTime + startOffset;
+        const len = Math.floor(SoundFX.ctx.sampleRate * duration);
+        const buf = SoundFX.ctx.createBuffer(1, len, SoundFX.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        }
+        const src = SoundFX.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = SoundFX.ctx.createBiquadFilter();
+        filter.type = freq > 3000 ? 'highpass' : 'bandpass';
+        filter.frequency.setValueAtTime(freq, t);
+        const gain = SoundFX.ctx.createGain();
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(t);
+      },
+
+      // Track 1: 课间悠闲小调 (Cmaj7 - Am7 - Dm7 - G7)
+      playBreakStep() {
+        const s = this.step % 32;
+        const bar = Math.floor(s / 8);
+        const beat = s % 8;
+
+        const chords = [
+          [261.63, 329.63, 392.00, 493.88], // Cmaj7
+          [220.00, 261.63, 329.63, 392.00], // Am7
+          [293.66, 349.23, 440.00, 523.25], // Dm7
+          [196.00, 246.94, 293.66, 349.23]  // G7
+        ];
+        const bassNotes = [130.81, 110.00, 146.83, 98.00];
+        const melody = [
+          523.25, 0, 659.25, 587.33, 523.25, 0, 493.88, 392.00,
+          440.00, 0, 523.25, 659.25, 587.33, 0, 523.25, 0,
+          587.33, 0, 698.46, 659.25, 587.33, 523.25, 440.00, 0,
+          493.88, 587.33, 659.25, 0, 587.33, 0, 493.88, 0
+        ];
+
+        // 柔和贝斯
+        if (beat === 0 || beat === 4) {
+          this.playTone(bassNotes[bar], 0.55, 'sine', 0.24, 0, 0.02);
+        }
+        // 温暖马林巴/电钢分解和弦
+        const arpNote = chords[bar][beat % 4];
+        this.playTone(arpNote, 0.38, 'triangle', 0.12, 0, 0.01);
+        // 轻快主旋律
+        if (melody[s] > 0) {
+          this.playTone(melody[s], 0.42, 'sine', 0.16, 0, 0.015);
+          this.playTone(melody[s] * 2, 0.18, 'triangle', 0.04, 0, 0.01);
+        }
+        this.step++;
+      },
+
+      // Track 2A: 老师察觉！紧张潜行 (Am 小调低音脉动 + 滴答踩镲)
+      playSuspicionStep() {
+        const s = this.step % 16;
+        const bassPattern = [110, 0, 110, 0, 116.54, 0, 110, 0, 98, 0, 110, 0, 130.81, 0, 123.47, 0];
+        const staccato = [0, 0, 440, 0, 0, 0, 466.16, 0, 0, 0, 440, 0, 392, 0, 415.30, 0];
+
+        if (bassPattern[s] > 0) {
+          this.playTone(bassPattern[s], 0.12, 'sawtooth', 0.16, 0, 0.005);
+        }
+        // 紧迫滴答声
+        if (s % 2 === 0) {
+          this.playNoisePerc(0.035, 7500, s % 4 === 0 ? 0.11 : 0.06);
+        }
+        // 不安小调断奏
+        if (staccato[s] > 0) {
+          this.playTone(staccato[s], 0.1, 'triangle', 0.13, 0, 0.005);
+        }
+        this.step++;
+      },
+
+      // Track 2B: 权威决战！高能 Boss 战 BGM (~148 BPM, Dm/Am 摇滚电子风)
+      playBattleStep() {
+        const s = this.step % 32;
+        const bar = Math.floor(s / 8);
+
+        // 强力鼓点：底鼓 + 军鼓 + 踩镲
+        if (s % 4 === 0 || s % 16 === 10) this.playKick(0.45);
+        if (s % 8 === 4) this.playNoisePerc(0.11, 1400, 0.24);
+        if (s % 2 === 1) this.playNoisePerc(0.035, 8000, 0.09);
+
+        // 驱动合成器贝斯
+        const bassRoots = [146.83, 116.54, 130.81, 110.00]; // D3, Bb2, C3, A2
+        const root = bassRoots[bar];
+        const bassFreq = (s % 2 === 0) ? root : root * 2;
+        this.playTone(bassFreq * 0.5, 0.09, 'sawtooth', 0.2, 0, 0.004);
+
+        // 戏剧性小调高能主音琶音
+        const leads = [
+          587.33, 698.46, 880.00, 698.46, 587.33, 698.46, 880.00, 1046.50,
+          466.16, 587.33, 698.46, 587.33, 466.16, 587.33, 698.46, 880.00,
+          523.25, 659.25, 783.99, 659.25, 523.25, 659.25, 783.99, 987.77,
+          440.00, 554.37, 659.25, 880.00, 783.99, 659.25, 554.37, 440.00
+        ];
+        if (s % 2 === 0 || s % 8 === 7) {
+          this.playTone(leads[s], 0.11, 'square', 0.11, 0, 0.005);
+        }
+        this.step++;
+      },
+
+      // Track 2C: 狂暴模式！终极决战 (~176 BPM, 双踩急促鼓点 + 弗里吉亚高能主音)
+      playRageStep() {
+        const s = this.step % 32;
+        const bar = Math.floor(s / 8);
+
+        // 极速双踩底鼓 + 强力军鼓 + 密集踩镲
+        if (s % 2 === 0 && (s % 8 === 0 || s % 8 === 2 || s % 8 === 6)) this.playKick(0.52);
+        if (s % 4 === 2) this.playNoisePerc(0.09, 1650, 0.26);
+        this.playNoisePerc(0.028, 8600, s % 2 === 0 ? 0.11 : 0.07);
+
+        // 重型低音锯齿波连发 (E2 - F2 - G2 - F2 紧迫半音进行)
+        const rageRoots = [82.41, 87.31, 98.00, 87.31];
+        const root = rageRoots[bar];
+        this.playTone(s % 2 === 0 ? root : root * 2, 0.075, 'sawtooth', 0.24, 0, 0.003);
+
+        // 紧张高频尖锐琶音主音
+        const rageLead = [
+          659.25, 698.46, 783.99, 987.77, 1046.50, 987.77, 783.99, 698.46,
+          698.46, 783.99, 880.00, 1046.50, 1174.66, 1046.50, 880.00, 783.99,
+          783.99, 880.00, 987.77, 1174.66, 1318.51, 1174.66, 987.77, 880.00,
+          1046.50, 987.77, 880.00, 783.99, 698.46, 659.25, 622.25, 659.25
+        ];
+        this.playTone(rageLead[s], 0.08, 'square', 0.13, 0, 0.003);
+
+        // 每小节首拍叠加警报感高亮和弦音
+        if (s % 8 === 0) {
+          this.playTone(rageLead[s] * 0.5, 0.22, 'sawtooth', 0.14, 0, 0.005);
+        }
+        this.step++;
+      },
+
+      // Track 3A: 胜利凯旋号角前奏 (C大调铜管 + 军鼓滚奏)
+      playVictoryFanfare() {
+        // 庆祝军鼓滚奏
+        for (let i = 0; i < 6; i++) {
+          this.playNoisePerc(0.05, 1800, 0.12 + i * 0.02, i * 0.055);
+        }
+        // 雄壮铜管号角：C5 - E5 - G5 - C6!
+        const fanfare = [
+          { f: 523.25, t: 0.0, d: 0.18 },
+          { f: 659.25, t: 0.18, d: 0.18 },
+          { f: 783.99, t: 0.36, d: 0.18 },
+          { f: 1046.50, t: 0.54, d: 0.58 }
+        ];
+        fanfare.forEach((n) => {
+          this.playTone(n.f, n.d, 'sawtooth', 0.16, n.t, 0.015);
+          this.playTone(n.f * 0.5, n.d, 'triangle', 0.18, n.t, 0.015);
+        });
+      },
+
+      // Track 3B: 凯旋进行曲循环 (C - G - Am - F - C - G - C)
+      playVictoryStep() {
+        // 前 5 步留给号角前奏播放完毕
+        if (this.step < 5) {
+          this.step++;
+          return;
+        }
+        const s = (this.step - 5) % 16;
+        const marchLead = [
+          523.25, 659.25, 783.99, 783.99,
+          880.00, 783.99, 659.25, 523.25,
+          587.33, 659.25, 698.46, 659.25,
+          587.33, 493.88, 523.25, 0
+        ];
+        const marchBass = [
+          130.81, 196.00, 130.81, 196.00,
+          174.61, 130.81, 146.83, 196.00,
+          146.83, 196.00, 174.61, 130.81,
+          196.00, 196.00, 130.81, 130.81
+        ];
+
+        // 进行曲鼓点
+        if (s % 2 === 0) this.playKick(0.32);
+        else this.playNoisePerc(0.08, 1600, 0.16);
+
+        // 铜管主旋律与贝斯
+        this.playTone(marchBass[s], 0.22, 'triangle', 0.22, 0, 0.01);
+        if (marchLead[s] > 0) {
+          this.playTone(marchLead[s], 0.22, 'sawtooth', 0.12, 0, 0.01);
+          this.playTone(marchLead[s], 0.22, 'triangle', 0.14, 0, 0.01);
+        }
+        this.step++;
+      }
+    };
+
+    /* =========================================================================
+       2. 游戏核心状态与全局变量
+    ========================================================================= */
+    const STATE = {
+      mode: 'CLASS', // 'CLASS' (上课模式) | 'BREAK' (课间休闲模式)
+      phase: 'START', // START, INTRO, COUNTDOWN, BATTLE, BREAK, VICTORY, DEFEAT
+      suspicion: 0, // 0 ~ 100
+      maxSuspicion: 100,
+      breakAttention: 0, // 课间模式路人注目度 0 ~ 100
+      fartCharge: 0, // 小奶屁充能 0 ~ 30
+      maxFartCharge: 30,
+      fartCloudTimer: 0,
+      innocentTimer: 0,
+      authority: 1000,
+      maxAuthority: 1000,
+      crumbs: 0,
+      maxCrumbs: 500,
+      totalCrumbsCollected: 0,
+      combo: 0,
+      maxCombo: 0,
+      lastScratchTime: 0,
+      cheerMultiplier: 1.0,
+      timeLeft: 90,
+      battleStartTime: 0,
+      arenaLerp: 0, // 0 = 正常上课布局, 1 = 决斗两侧助威布局
+      screenShake: 0,
+      mouseNDC: new THREE.Vector2(0, 0),
+      aimWorldPoint: new THREE.Vector3(0, 1.8, -8),
+      teacherRage: false,
+      // 转头看屁股细节控制
+      lookHold: false,
+      lookToggle: false,
+      lookBackLerp: 0,
+      // 前排同学发问索引
+      questionIndex: 0,
+      lastQuestionTime: 0
+    };
+
+    let scene, camera, renderer, clock;
+    let teacherGroup, teacherParts = {};
+    let classroomDoorPivot;
+    let firstPersonRig = {};
+    let playerSeatGroup;
+    let frontStudent = null;
+    const students = [];
+    const walkers = [];          // 课间模式在教室来往走动的同学
+    const projectiles = [];     // 玩家扔出的渣滓
+    const enemyProjectiles = []; // 老师扔出的粉笔
+    const particles = [];       // 掉渣特效、爆炸特效、臭气云、彩带
+
+    // DOM 元素引用
+    const dom = {
+      canvas: document.getElementById('game-canvas'),
+      hud: document.getElementById('hud'),
+      startScreen: document.getElementById('start-screen'),
+      endScreen: document.getElementById('end-screen'),
+      floatingLayer: document.getElementById('floating-layer'),
+      crosshair: document.getElementById('crosshair'),
+      viewModeBadge: document.getElementById('view-mode-badge'),
+      missionText: document.getElementById('mission-text'),
+      timerBadge: document.getElementById('timer-badge'),
+      timerText: document.getElementById('timer-text'),
+      breakPanel: document.getElementById('break-panel'),
+      breakStatus: document.getElementById('break-status'),
+      breakAttentionText: document.getElementById('break-attention-text'),
+      breakAttentionBar: document.getElementById('break-attention-bar'),
+      suspicionPanel: document.getElementById('suspicion-panel'),
+      suspicionStatus: document.getElementById('suspicion-status'),
+      suspicionText: document.getElementById('suspicion-text'),
+      suspicionBar: document.getElementById('suspicion-bar'),
+      bossPanel: document.getElementById('boss-panel'),
+      bossNameText: document.getElementById('boss-name-text'),
+      authorityText: document.getElementById('authority-text'),
+      authorityBar: document.getElementById('authority-bar'),
+      crumbsText: document.getElementById('crumbs-text'),
+      comboBadge: document.getElementById('combo-badge'),
+      comboText: document.getElementById('combo-text'),
+      comboSub: document.getElementById('combo-sub'),
+      cheerPanel: document.getElementById('cheer-panel'),
+      multiplierText: document.getElementById('multiplier-text'),
+      centerBanner: document.getElementById('center-banner'),
+      damageVignette: document.getElementById('damage-vignette'),
+      stinkVignette: document.getElementById('stink-vignette'),
+      playerSpeech: document.getElementById('player-speech'),
+      btnScratch: document.getElementById('btn-scratch'),
+      btnLook: document.getElementById('btn-look'),
+      btnFart: document.getElementById('btn-fart'),
+      btnFartLabel: document.getElementById('btn-fart-label'),
+      btnThrow: document.getElementById('btn-throw'),
+      btnUlt: document.getElementById('btn-ult'),
+      modeSwitchBtn: document.getElementById('mode-switch-btn'),
+      modeSwitchText: document.getElementById('mode-switch-text'),
+      modeClassBtn: document.getElementById('mode-class-btn'),
+      modeBreakBtn: document.getElementById('mode-break-btn'),
+      startModeDesc: document.getElementById('start-mode-desc'),
+      startBtn: document.getElementById('start-btn'),
+      bgmBtn: document.getElementById('bgm-btn'),
+      bgmBtnText: document.getElementById('bgm-btn-text'),
+      bgmTrackPill: document.getElementById('bgm-track-pill'),
+      muteBtn: document.getElementById('mute-btn'),
+      muteIcon: document.getElementById('mute-icon'),
+      endEmoji: document.getElementById('end-emoji'),
+      endTitle: document.getElementById('end-title'),
+      endSubtitle: document.getElementById('end-subtitle'),
+      statTime: document.getElementById('stat-time'),
+      statCombo: document.getElementById('stat-combo'),
+      statCrumbs: document.getElementById('stat-crumbs')
+    };
+
+    /* =========================================================================
+       3. Three.js 场景与 3D 教室建模
+    ========================================================================= */
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xdbeafe);
+      scene.fog = new THREE.Fog(0xdbeafe, 14, 34);
+
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 60);
+      camera.rotation.order = 'YXZ';
+      camera.position.set(0, 1.55, 5.2);
+      scene.add(camera);
+
+      renderer = new THREE.WebGLRenderer({ canvas: dom.canvas, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      clock = new THREE.Clock();
+
+      // 灯光系统：明亮温暖的中国教室
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.85);
+      hemiLight.position.set(0, 8, 0);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
+      sunLight.position.set(-10, 9, 4);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 30;
+      sunLight.shadow.camera.left = -12;
+      sunLight.shadow.camera.right = 12;
+      sunLight.shadow.camera.top = 10;
+      sunLight.shadow.camera.bottom = -10;
+      scene.add(sunLight);
+
+      buildClassroom();
+      buildTeacher();
+      buildStudents();
+      buildWalkers();
+      buildFirstPersonRig();
+    }
+
+    // 创建文字贴图工具（用于黑板标语、黑板板书）
+    function createTextTexture(text, bgColor, textColor, width = 1024, height = 160, fontSize = 68, drawFlag = false) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+
+      if (drawFlag) {
+        // 中间小红旗
+        const fw = 120, fh = 80;
+        const fx = (width - fw) / 2, fy = (height - fh) / 2;
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(fx, fy, fw, fh);
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', fx + 28, fy + 28);
+      }
+
+      ctx.fillStyle = textColor;
+      ctx.font = `900 ${fontSize}px "Noto Sans SC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, width / 2, height / 2);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // 构建 3D 中国风教室环境（地板、墙壁、黑板、标语、讲台、日光灯、窗户与右侧教室门）
+    function buildClassroom() {
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.75 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+
+      // 地板与天花板
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), wallMat);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = 5.4;
+      scene.add(ceiling);
+
+      // 前墙（黑板墙）
+      const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 5.4), wallMat);
+      frontWall.position.set(0, 2.7, -9.2);
+      frontWall.receiveShadow = true;
+      scene.add(frontWall);
+
+      // 后墙
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 5.4), wallMat);
+      backWall.rotation.y = Math.PI;
+      backWall.position.set(0, 2.7, 9.5);
+      scene.add(backWall);
+
+      // 左墙（带阳光窗户）
+      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(22, 5.4), wallMat);
+      leftWall.rotation.y = Math.PI / 2;
+      leftWall.position.set(-7.6, 2.7, 0);
+      scene.add(leftWall);
+
+      const windowMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+      for (let i = 0; i < 3; i++) {
+        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.3, 2.8), trimMat);
+        winFrame.position.set(-7.52, 2.8, -4.5 + i * 4.2);
+        scene.add(winFrame);
+
+        const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.1), windowMat);
+        winGlass.rotation.y = Math.PI / 2;
+        winGlass.position.set(-7.42, 2.8, -4.5 + i * 4.2);
+        scene.add(winGlass);
+      }
+
+      // 右墙与可开启的教室前门（张老师逃跑出口）
+      const rightWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.4, 15.2), wallMat);
+      rightWallBack.position.set(7.6, 2.7, 2.1);
+      scene.add(rightWallBack);
+
+      const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.4, 4.0), wallMat);
+      rightWallTop.position.set(7.6, 4.2, -7.2);
+      scene.add(rightWallTop);
+
+      classroomDoorPivot = new THREE.Group();
+      classroomDoorPivot.position.set(7.5, 0, -5.5);
+      scene.add(classroomDoorPivot);
+
+      const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.95, 1.8), darkWoodMat);
+      doorMesh.position.set(0, 1.48, -0.9);
+      doorMesh.castShadow = true;
+      classroomDoorPivot.add(doorMesh);
+
+      const doorHandle = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      doorHandle.position.set(-0.08, 1.35, -1.55);
+      classroomDoorPivot.add(doorHandle);
+
+      // 绿色大黑板 + 数学板书
+      const boardTex = createTextTexture('函数 f(x)=ax²+bx+c   严禁上课抠边边！', '#14532d', '#f8fafc', 1024, 384, 46, false);
+      const blackboard = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 2.2, 0.12),
+        new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.75 })
+      );
+      blackboard.position.set(0, 2.55, -9.1);
+      scene.add(blackboard);
+
+      const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(7.0, 2.38, 0.08), darkWoodMat);
+      boardFrame.position.set(0, 2.55, -9.15);
+      scene.add(boardFrame);
+
+      // 黑板上方“好好学习 天天向上”标语 + 国旗
+      const sloganTex = createTextTexture('好好学习            天天向上', '#f8fafc', '#dc2626', 1024, 150, 68, true);
+      const sloganBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.6, 0.95),
+        new THREE.MeshBasicMaterial({ map: sloganTex })
+      );
+      sloganBanner.position.set(0, 4.25, -9.12);
+      scene.add(sloganBanner);
+
+      // 讲台与讲桌
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.25, 2.6), trimMat);
+      platform.position.set(0, 0.125, -7.8);
+      platform.receiveShadow = true;
+      scene.add(platform);
+
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.05, 0.8), woodMat);
+      podium.position.set(0, 0.775, -7.0);
+      podium.castShadow = true;
+      scene.add(podium);
+
+      // 玩家自己的课桌（位于第一视角正前方）
+      const playerDeskTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.08, 0.65), woodMat);
+      playerDeskTop.position.set(0, 0.82, 4.45);
+      playerDeskTop.castShadow = true;
+      scene.add(playerDeskTop);
+
+      // 教室日光灯
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      for (let x of [-3.2, 3.2]) {
+        for (let z of [-5, 0, 5]) {
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 1.8), lampMat);
+          lamp.position.set(x, 5.2, z);
+          scene.add(lamp);
+        }
+      }
+    }
+
+    // 构建班主任·张老师 3D 模型
+    function buildTeacher() {
+      teacherGroup = new THREE.Group();
+      teacherGroup.position.set(0, 0.25, -7.8);
+      scene.add(teacherGroup);
+
+      const origVestColor = 0x78350f;
+      const vestMat = new THREE.MeshStandardMaterial({ color: origVestColor, roughness: 0.8 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+      const glassesMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      // 双腿
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.92, 0.26), pantsMat);
+      leftLeg.position.set(-0.18, 0.46, 0);
+      leftLeg.castShadow = true;
+      teacherGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.92, 0.26), pantsMat);
+      rightLeg.position.set(0.18, 0.46, 0);
+      rightLeg.castShadow = true;
+      teacherGroup.add(rightLeg);
+
+      // 躯干（棕色毛衣背心 + 衬衫领）
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.86, 0.36), vestMat);
+      torso.position.set(0, 1.35, 0);
+      torso.castShadow = true;
+      teacherGroup.add(torso);
+
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.04), new THREE.MeshBasicMaterial({ color: 0x991b1b }));
+      tie.position.set(0, 1.45, 0.19);
+      teacherGroup.add(tie);
+
+      // 头部 + 眼镜 + 严厉表情
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.02, 0);
+      teacherGroup.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.44), skinMat);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.15, 0.46), hairMat);
+      hairTop.position.set(0, 0.22, -0.02);
+      headGroup.add(hairTop);
+
+      const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.04), glassesMat);
+      frameL.position.set(-0.11, 0.04, 0.23);
+      headGroup.add(frameL);
+
+      const frameR = frameL.clone();
+      frameR.position.set(0.11, 0.04, 0.23);
+      headGroup.add(frameR);
+
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.03), new THREE.MeshBasicMaterial({ color: 0x7f1d1d }));
+      mouth.position.set(0, -0.12, 0.23);
+      headGroup.add(mouth);
+
+      // 左右手臂与木质教鞭
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.44, 1.68, 0);
+      teacherGroup.add(leftArm);
+      const lArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.18), shirtMat);
+      lArmMesh.position.set(0, -0.28, 0);
+      leftArm.add(lArmMesh);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.44, 1.68, 0);
+      teacherGroup.add(rightArm);
+      const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.18), shirtMat);
+      rArmMesh.position.set(0, -0.28, 0);
+      rightArm.add(rArmMesh);
+
+      const ruler = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.015, 1.15, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+      );
+      ruler.position.set(0, -0.62, 0.35);
+      ruler.rotation.x = Math.PI / 3;
+      rightArm.add(ruler);
+
+      // 左手狂暴专属武器：大号木质镂空三角尺（平时隐藏，30%血量狂暴亮出）
+      const setSquareMesh = createSetSquareMesh(0.75);
+      setSquareMesh.position.set(-0.08, -0.58, 0.28);
+      setSquareMesh.rotation.set(0.3, 0.25, -0.35);
+      setSquareMesh.visible = false;
+      leftArm.add(setSquareMesh);
+
+      teacherParts = {
+        torso,
+        headGroup,
+        leftArm,
+        rightArm,
+        leftLeg,
+        rightLeg,
+        ruler,
+        setSquareMesh,
+        origVestColor,
+        hitFlashTimer: 0,
+        moveDir: 1,
+        targetX: 0,
+        targetZ: -7.8,
+        moveChangeTimer: 0.5,
+        throwCooldown: 2.5
+      };
+    }
+
+    // 创建 3D 镂空黄色大三角尺网格（用于老师手持与狂暴投掷攻击）
+    function createSetSquareMesh(scale = 1.0) {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.45 * scale, -0.35 * scale);
+      shape.lineTo(0.55 * scale, -0.35 * scale);
+      shape.lineTo(-0.45 * scale, 0.65 * scale);
+      shape.closePath();
+
+      // 中间镂空三角形
+      const hole = new THREE.Path();
+      hole.moveTo(-0.28 * scale, -0.18 * scale);
+      hole.lineTo(0.18 * scale, -0.18 * scale);
+      hole.lineTo(-0.28 * scale, 0.28 * scale);
+      hole.closePath();
+      shape.holes.push(hole);
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.045 * scale,
+        bevelEnabled: true,
+        bevelThickness: 0.008 * scale,
+        bevelSize: 0.008 * scale,
+        bevelSegments: 1
+      });
+      geo.center();
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.28,
+        roughness: 0.45
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      return mesh;
+    }
+
+    // 构建具备精细外貌细节的同学 + 桌椅（包含正前方好奇发问同学）
+    function createDetailedStudentMesh(config) {
+      const uniformBlue = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 });
+      const uniformWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: config.skinColor || 0xfed7aa, roughness: 0.6 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: config.hairColor || 0x1e293b, roughness: 0.85 });
+      const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5 });
+      const mouthMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+      const badgeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+      const studentGroup = new THREE.Group();
+      studentGroup.position.set(0, 0.48, 0.15);
+
+      // 躯干（蓝白校服 + 领口 + 拉链 + 校徽）
+      const torsoGroup = new THREE.Group();
+      studentGroup.add(torsoGroup);
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.28), uniformWhite);
+      body.position.set(0, 0.32, 0);
+      body.castShadow = true;
+      torsoGroup.add(body);
+
+      const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.29), uniformBlue);
+      chestStripe.position.set(0, 0.44, 0);
+      torsoGroup.add(chestStripe);
+
+      // 校服立领
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.26), uniformBlue);
+      collar.position.set(0, 0.62, 0);
+      torsoGroup.add(collar);
+
+      // 拉链线与校徽
+      const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.54, 0.02), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+      zipper.position.set(0, 0.32, -0.145);
+      torsoGroup.add(zipper);
+
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.02), badgeMat);
+      badge.position.set(0.12, 0.44, -0.15);
+      torsoGroup.add(badge);
+
+      // 大腿与臀部
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.46), uniformBlue);
+      legs.position.set(0, 0.08, -0.14);
+      studentGroup.add(legs);
+
+      // 头部组（可平滑旋转 160° 转头发问）
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.82, 0);
+      torsoGroup.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.37, 0.35), skinMat);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      // 双耳
+      const earL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.07), skinMat);
+      earL.position.set(-0.19, 0.0, 0);
+      headGroup.add(earL);
+      const earR = earL.clone();
+      earR.position.set(0.19, 0.0, 0);
+      headGroup.add(earR);
+
+      // 五官（面向 -Z 为黑板方向，转头 160° 后面向 +Z 玩家方向）
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.02), eyeWhiteMat);
+      eyeL.position.set(-0.085, 0.03, -0.175);
+      headGroup.add(eyeL);
+      const pupilL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.025), pupilMat);
+      pupilL.position.set(-0.085, 0.03, -0.18);
+      headGroup.add(pupilL);
+
+      const eyeR = eyeL.clone();
+      eyeR.position.set(0.085, 0.03, -0.175);
+      headGroup.add(eyeR);
+      const pupilR = pupilL.clone();
+      pupilR.position.set(0.085, 0.03, -0.18);
+      headGroup.add(pupilR);
+
+      // 眉毛（可挑动）
+      const browL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.02, 0.025), hairMat);
+      browL.position.set(-0.085, 0.085, -0.18);
+      headGroup.add(browL);
+      const browR = browL.clone();
+      browR.position.set(0.085, 0.085, -0.18);
+      headGroup.add(browR);
+
+      // 小巧3D鼻子
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.045, 0.045), skinMat);
+      nose.position.set(0, -0.02, -0.188);
+      headGroup.add(nose);
+
+      // 微红脸颊
+      const blushL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.015), blushMat);
+      blushL.position.set(-0.11, -0.045, -0.176);
+      headGroup.add(blushL);
+      const blushR = blushL.clone();
+      blushR.position.set(0.11, -0.045, -0.176);
+      headGroup.add(blushR);
+
+      // 嘴巴（说话/助威时张合）
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.032, 0.02), mouthMat);
+      mouth.position.set(0, -0.095, -0.178);
+      headGroup.add(mouth);
+
+      // 可选黑框眼镜
+      if (config.glasses) {
+        const gMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.022), gMat);
+        frameL.position.set(-0.085, 0.03, -0.186);
+        headGroup.add(frameL);
+        const frameR = frameL.clone();
+        frameR.position.set(0.085, 0.03, -0.186);
+        headGroup.add(frameR);
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.022), gMat);
+        bridge.position.set(0, 0.035, -0.186);
+        headGroup.add(bridge);
+      }
+
+      // 多样化发型
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.38), hairMat);
+      hairTop.position.set(0, 0.17, 0);
+      headGroup.add(hairTop);
+
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.28, 0.08), hairMat);
+      hairBack.position.set(0, 0.04, 0.17);
+      headGroup.add(hairBack);
+
+      if (config.hairStyle === 'bangs') {
+        // 齐刘海蘑菇头（前排重点同学）
+        const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.05), hairMat);
+        bangs.position.set(0, 0.125, -0.175);
+        headGroup.add(bangs);
+      } else if (config.hairStyle === 'ponytail') {
+        const pony = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.12), hairMat);
+        pony.position.set(0, 0.05, 0.25);
+        pony.rotation.x = 0.25;
+        headGroup.add(pony);
+      } else if (config.hairStyle === 'twintails') {
+        const tL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.1), hairMat);
+        tL.position.set(-0.22, 0.0, 0.08);
+        headGroup.add(tL);
+        const tR = tL.clone();
+        tR.position.set(0.22, 0.0, 0.08);
+        headGroup.add(tR);
+      } else if (config.hairStyle === 'spiky') {
+        for (let s = -1; s <= 1; s++) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 5), hairMat);
+          spike.position.set(s * 0.1, 0.28, -0.02);
+          headGroup.add(spike);
+        }
+      }
+
+      // 双手（肩部白条纹）
+      const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), uniformBlue);
+      lArm.position.set(-0.3, 0.42, -0.05);
+      torsoGroup.add(lArm);
+
+      const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), uniformBlue);
+      rArm.position.set(0.3, 0.42, -0.05);
+      torsoGroup.add(rArm);
+
+      return { studentGroup, torsoGroup, headGroup, eyeL, eyeR, browL, browR, mouth, lArm, rArm, legs };
+    }
+
+    function buildStudents() {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.75 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 });
+
+      const hairStyles = ['bangs', 'ponytail', 'twintails', 'spiky', 'bangs', 'ponytail'];
+      const hairColors = [0x1e293b, 0x27272a, 0x3f2e21, 0x171717];
+
+      function createDeskChairUnit(studentConfig, lecturePos, battlePos, battleRotY, isFront = false) {
+        const unit = new THREE.Group();
+
+        const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.65), woodMat);
+        deskTop.position.set(0, 0.78, -0.45);
+        deskTop.castShadow = true;
+        unit.add(deskTop);
+
+        const deskLeg = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 0.08), metalMat);
+        deskLeg.position.set(0, 0.38, -0.45);
+        unit.add(deskLeg);
+
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.48), woodMat);
+        chairSeat.position.set(0, 0.46, 0.15);
+        unit.add(chairSeat);
+
+        const parts = createDetailedStudentMesh(studentConfig);
+        unit.add(parts.studentGroup);
+
+        unit.position.copy(lecturePos);
+        unit.rotation.y = 0;
+        scene.add(unit);
+
+        const stObj = {
+          unit,
+          ...parts,
+          lecturePos,
+          lectureRotY: 0,
+          battlePos,
+          battleRotY,
+          isFront,
+          turnLerp: 0,
+          talkTimer: 0,
+          phaseOffset: Math.random() * Math.PI * 2
+        };
+        students.push(stObj);
+        if (isFront) frontStudent = stObj;
+      }
+
+      // 1. 正前方座位重点同学（齐刘海短发 + 眼镜，上课偷抠时会转头 160° 好奇发问！）
+      createDeskChairUnit(
+        { hairStyle: 'bangs', hairColor: 0x18181b, glasses: true },
+        new THREE.Vector3(0, 0, 2.35),
+        new THREE.Vector3(-5.7, 0, 5.2),
+        -Math.PI / 2,
+        true
+      );
+
+      // 2. 教室左右两侧共 12 名同学
+      for (let side = -1; side <= 1; side += 2) {
+        for (let row = 0; row < 6; row++) {
+          const colOffset = (row % 2 === 0) ? 1.85 : 3.65;
+          const rowZ = -3.8 + Math.floor(row / 2) * 2.4;
+          createDeskChairUnit(
+            {
+              hairStyle: hairStyles[row % hairStyles.length],
+              hairColor: hairColors[(row + (side > 0 ? 1 : 0)) % hairColors.length],
+              glasses: row === 2 || row === 5
+            },
+            new THREE.Vector3(side * colOffset, 0, rowZ),
+            new THREE.Vector3(side * 5.7, 0, -4.6 + row * 1.55),
+            side * (Math.PI / 2),
+            false
+          );
+        }
+      }
+    }
+
+    // 构建课间模式在过道来往走动的同学（会经过玩家身边并以奇怪的眼光注视）
+    function buildWalkers() {
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.8 });
+      const walkerDefs = [
+        {
+          config: { hairStyle: 'ponytail', hairColor: 0x1e293b, glasses: false },
+          start: new THREE.Vector3(-1.05, 0, -4.5),
+          end: new THREE.Vector3(-1.05, 0, 6.4),
+          speed: 1.45
+        },
+        {
+          config: { hairStyle: 'spiky', hairColor: 0x27272a, glasses: true },
+          start: new THREE.Vector3(1.05, 0, 6.2),
+          end: new THREE.Vector3(1.05, 0, -4.5),
+          speed: 1.35
+        },
+        {
+          config: { hairStyle: 'twintails', hairColor: 0x3f2e21, glasses: false },
+          start: new THREE.Vector3(-4.2, 0, 3.35),
+          end: new THREE.Vector3(4.2, 0, 3.35),
+          speed: 1.55
+        },
+        {
+          config: { hairStyle: 'bangs', hairColor: 0x171717, glasses: false },
+          start: new THREE.Vector3(4.4, 0, 1.3),
+          end: new THREE.Vector3(-4.4, 0, 1.3),
+          speed: 1.25
+        }
+      ];
+
+      walkerDefs.forEach((def, idx) => {
+        const walkerRoot = new THREE.Group();
+        const parts = createDetailedStudentMesh(def.config);
+
+        // 改为站立双腿
+        parts.legs.visible = false;
+        parts.studentGroup.position.set(0, 0.72, 0);
+
+        const standLegL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.72, 0.19), pantsMat);
+        standLegL.position.set(-0.12, -0.34, 0);
+        standLegL.castShadow = true;
+        parts.studentGroup.add(standLegL);
+
+        const standLegR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.72, 0.19), pantsMat);
+        standLegR.position.set(0.12, -0.34, 0);
+        standLegR.castShadow = true;
+        parts.studentGroup.add(standLegR);
+
+        walkerRoot.add(parts.studentGroup);
+        walkerRoot.position.copy(def.start);
+        walkerRoot.visible = false; // 仅在课间模式显示
+        scene.add(walkerRoot);
+
+        walkers.push({
+          root: walkerRoot,
+          ...parts,
+          standLegL,
+          standLegR,
+          start: def.start,
+          end: def.end,
+          dir: 1,
+          progress: idx * 0.23,
+          speed: def.speed,
+          stareCooldown: 0,
+          weirdLookLerp: 0
+        });
+      });
+    }
+
+    // 构建第一视角身体部位：臀部外侧（转头可见细节）、左手抠屁股、常规左肩提示与右手投掷
+    function buildFirstPersonRig() {
+      const uniformBlue = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72 });
+      const uniformWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.62 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.75 });
+
+      // 1. 玩家座位与臀部外侧模型（固定在世界坐标座位上，转头俯视时可见抠屁股细节）
+      playerSeatGroup = new THREE.Group();
+      playerSeatGroup.position.set(0, 0, 5.2);
+      scene.add(playerSeatGroup);
+
+      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.52), woodMat);
+      chairSeat.position.set(0, 0.46, 0.05);
+      playerSeatGroup.add(chairSeat);
+
+      // 左臀（边边重点抠动区域）与右臀
+      const leftButt = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 16), uniformBlue);
+      leftButt.position.set(-0.22, 0.66, 0.02);
+      leftButt.scale.set(1.05, 0.82, 1.12);
+      playerSeatGroup.add(leftButt);
+
+      const rightButt = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 16), uniformBlue);
+      rightButt.position.set(0.22, 0.66, 0.02);
+      rightButt.scale.set(1.05, 0.82, 1.12);
+      playerSeatGroup.add(rightButt);
+
+      // 校服侧边白条纹（标志性“边边”区域）
+      const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.36), uniformWhite);
+      sideStripe.position.set(-0.45, 0.68, 0.02);
+      playerSeatGroup.add(sideStripe);
+
+      // 贴在臀部外侧抠动的手与手指关节
+      const hipScratchHand = new THREE.Group();
+      hipScratchHand.position.set(-0.46, 0.72, 0.02);
+      playerSeatGroup.add(hipScratchHand);
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.13), skinMat);
+      hipScratchHand.add(palm);
+
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.16), uniformBlue);
+      cuff.position.set(-0.04, 0.14, -0.02);
+      cuff.rotation.z = -0.35;
+      hipScratchHand.add(cuff);
+
+      const fingers = [];
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 0.025), skinMat);
+        finger.position.set(0.045, -0.035 + i * 0.026, -0.04 + i * 0.026);
+        hipScratchHand.add(finger);
+        fingers.push(finger);
+      }
+
+      // 2. 绑定在摄像机上的第一视角常规左肩提示与右手投掷手
+      const leftShoulderHint = new THREE.Group();
+      leftShoulderHint.position.set(-0.46, -0.38, -0.52);
+      camera.add(leftShoulderHint);
+
+      const lSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.18), uniformBlue);
+      lSleeve.rotation.set(0.45, 0.2, 0.35);
+      leftShoulderHint.add(lSleeve);
+
+      const rightHandGroup = new THREE.Group();
+      rightHandGroup.position.set(0.42, -0.24, -0.55);
+      camera.add(rightHandGroup);
+
+      const rSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.34), uniformBlue);
+      rSleeve.position.set(0.05, -0.06, 0.14);
+      rightHandGroup.add(rSleeve);
+
+      const rPalm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.15), skinMat);
+      rightHandGroup.add(rPalm);
+
+      firstPersonRig = {
+        leftButt,
+        hipScratchHand,
+        fingers,
+        leftShoulderHint,
+        rightHandGroup,
+        leftScratchAnim: 0,
+        rightThrowAnim: 0
+      };
+    }
+
+    /* =========================================================================
+       4. 粒子特效、3D 投影气泡与浮动文字工具
+    ========================================================================= */
+    const crumbGeo = new THREE.DodecahedronGeometry(0.032, 0);
+
+    // 抠屁股掉渣粒子
+    function spawnScratchParticles(count = 10) {
+      const origin = new THREE.Vector3(-0.46, 0.72, 5.22);
+      const colors = [0xfde68a, 0xfacc15, 0xfef3c7, 0xd97706];
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length] });
+        const mesh = new THREE.Mesh(crumbGeo, mat);
+        mesh.position.copy(origin);
+        mesh.position.x += (Math.random() - 0.5) * 0.12;
+        mesh.position.y += (Math.random() - 0.5) * 0.12;
+        mesh.position.z += (Math.random() - 0.5) * 0.16;
+        mesh.scale.setScalar(0.7 + Math.random() * 1.1);
+        scene.add(mesh);
+
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            -0.8 - Math.random() * 1.6,
+            0.9 + Math.random() * 1.8,
+            (Math.random() - 0.5) * 1.8
+          ),
+          life: 0.65 + Math.random() * 0.45,
+          maxLife: 1.1,
+          gravity: 5.5
+        });
+      }
+    }
+
+    function projectToScreen(worldPos) {
+      const v = worldPos.clone().project(camera);
+      return {
+        x: (v.x * 0.5 + 0.5) * window.innerWidth,
+        y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+        visible: v.z < 1
+      };
+    }
+
+    function showComicBubble(worldPos, text) {
+      const pos = projectToScreen(worldPos);
+      if (!pos.visible) return;
+      const el = document.createElement('div');
+      el.className = 'comic-bubble';
+      el.textContent = text;
+      el.style.left = `${Math.max(90, Math.min(window.innerWidth - 90, pos.x))}px`;
+      el.style.top = `${Math.max(80, Math.min(window.innerHeight - 100, pos.y))}px`;
+      dom.floatingLayer.appendChild(el);
+      setTimeout(() => el.remove(), 2250);
+    }
+
+    function showDamageText(worldPos, text, color = '#facc15', sizeClass = 'text-xl sm:text-2xl') {
+      const pos = projectToScreen(worldPos);
+      if (!pos.visible) return;
+      const el = document.createElement('div');
+      el.className = `damage-text ${sizeClass}`;
+      el.style.color = color;
+      el.textContent = text;
+      el.style.left = `${pos.x + (Math.random() - 0.5) * 30}px`;
+      el.style.top = `${pos.y}px`;
+      dom.floatingLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1100);
+    }
+
+    function showCenterBanner(text, colorClass = 'text-amber-400', duration = 950) {
+      dom.centerBanner.innerHTML = `
+        <div class="countdown-anim ${colorClass} font-black text-4xl sm:text-7xl text-center px-4 drop-shadow-[0_6px_0_rgba(0,0,0,0.85)]">
+          ${text}
+        </div>
+      `;
+      setTimeout(() => {
+        dom.centerBanner.innerHTML = '';
+      }, duration);
+    }
+
+    function spawnBurstParticles(pos, colorHex = 0xfacc15, count = 18, speed = 5.5) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(crumbGeo, mat);
+        mesh.position.copy(pos);
+        mesh.scale.setScalar(0.8 + Math.random() * 1.5);
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * speed * 2,
+            Math.random() * speed * 1.5,
+            (Math.random() - 0.5) * speed * 2
+          ),
+          life: 0.7 + Math.random() * 0.5,
+          maxLife: 1.2,
+          gravity: 7.5
+        });
+      }
+    }
+
+    // 生成「小奶屁」黄绿色毒气云特效
+    const stinkGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    function spawnFartCloud() {
+      const origin = new THREE.Vector3(0, 0.72, 5.22);
+      const colors = [0x84cc16, 0xa3e635, 0x65a30d, 0xd9f99d];
+      for (let i = 0; i < 34; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: colors[i % colors.length],
+          transparent: true,
+          opacity: 0.65
+        });
+        const mesh = new THREE.Mesh(stinkGeo, mat);
+        mesh.position.copy(origin);
+        mesh.position.x += (Math.random() - 0.5) * 0.45;
+        mesh.position.y += (Math.random() - 0.5) * 0.25;
+        mesh.position.z += (Math.random() - 0.5) * 0.35;
+        mesh.scale.setScalar(0.8 + Math.random() * 1.6);
+        scene.add(mesh);
+
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 2.4,
+            0.7 + Math.random() * 1.6,
+            -1.4 - Math.random() * 2.6
+          ),
+          life: 2.0 + Math.random() * 1.2,
+          maxLife: 3.2,
+          gravity: -0.35 // 缓慢升腾飘散
+        });
+      }
+    }
+
+    // 显示玩家装傻否认的台词（“装作什么事都没发生，说不是自己放的屁”）
+    function showPlayerDenial() {
+      SoundFX.playInnocent();
+      STATE.innocentTimer = 2.6;
+      const lines = [
+        '（若无其事吹口哨🎵）绝对不是我放的屁！我什么都没干！',
+        '（一本正经看黑板）啊？好臭！肯定不是我，估计是窗外飘进来的！',
+        '（淡定坐好装傻）别看我啊，我一直在认真学习，绝对不是我放的！',
+        '（无辜眨眼）什么小奶屁？我啥也没听见，肯定不是我！'
+      ];
+      const text = lines[Math.floor(Math.random() * lines.length)];
+      dom.playerSpeech.classList.remove('hidden');
+      dom.playerSpeech.innerHTML = `
+        <div class="speech-anim bg-white text-slate-900 font-black text-sm sm:text-base px-5 py-3 rounded-2xl border-4 border-slate-900 shadow-[0_8px_0_rgba(0,0,0,0.45)] flex items-center gap-2">
+          <span class="text-xl">😇</span>
+          <span>我：${text}</span>
+        </div>
+      `;
+      setTimeout(() => {
+        dom.playerSpeech.innerHTML = '';
+        dom.playerSpeech.classList.add('hidden');
+      }, 3150);
+    }
+
+    // 结束游戏（胜利或失败）
+    function endGame(isVictory) {
+      STATE.phase = isVictory ? 'VICTORY' : 'DEFEAT';
+      dom.crosshair.classList.add('hidden');
+      BGMManager.syncWithState();
+
+      if (isVictory) {
+        SoundFX.playVictory();
+        teacherParts.ruler.visible = false;
+        showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.7, 0)), '太离谱了！这班没法带了！');
+        spawnBurstParticles(teacherGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xfacc15, 40, 8);
+        spawnBurstParticles(new THREE.Vector3(0, 3, -4), 0x38bdf8, 35, 9);
+      } else {
+        SoundFX.playAlarm();
+        showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.7, 0)), '下课！全部留堂！');
+      }
+
+      const elapsedSec = Math.max(1, Math.round((performance.now() - STATE.battleStartTime) / 1000));
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(elapsedSec % 60).padStart(2, '0');
+
+      setTimeout(() => {
+        dom.endEmoji.textContent = isVictory ? '🏆' : '📞';
+        dom.endTitle.textContent = isVictory ? '权威彻底击溃！' : '时间到！被叫家长！';
+        dom.endTitle.className = `text-3xl sm:text-4xl font-black ${isVictory ? 'text-amber-400' : 'text-red-400'}`;
+        dom.endSubtitle.textContent = isVictory
+          ? '张老师丢下教鞭夺门而出，全班同学为你起立抠边边欢呼！'
+          : '张老师稳住了权威值并拨通了家长电话，下次记得多用 Q 键超级屑击！';
+
+        dom.statTime.textContent = `${mins}:${secs}`;
+        dom.statCombo.textContent = `x${STATE.maxCombo}`;
+        dom.statCrumbs.textContent = `${STATE.totalCrumbsCollected}`;
+
+        dom.endScreen.classList.remove('hidden');
+        dom.endScreen.classList.add('flex');
+      }, isVictory ? 1600 : 900);
+    }
+
+    /* =========================================================================
+       5. 游戏流程控制与玩家交互动作
+    ========================================================================= */
+    function selectStartMode(mode) {
+      STATE.mode = mode;
+      if (mode === 'CLASS') {
+        dom.modeClassBtn.className = 'game-btn py-2.5 px-3 rounded-2xl border-2 border-amber-400 bg-amber-500/25 text-white font-black text-sm sm:text-base shadow-md';
+        dom.modeBreakBtn.className = 'game-btn py-2.5 px-3 rounded-2xl border-2 border-slate-600 bg-slate-800/70 text-slate-300 font-black text-sm sm:text-base shadow-md';
+        dom.startModeDesc.innerHTML = '数学课上，你实在忍不住把手伸到身后，偷偷抠起了<span class="text-amber-300 font-bold">屁股外侧（边边）</span>……<br/>抠满 <span class="text-lime-300 font-bold">30 次</span>可解锁绝招<span class="text-lime-400 font-bold">「小奶屁」</span>，熏翻全班后还能淡定装傻说不是自己放的！';
+        dom.startBtn.textContent = '🎒 开始上课！';
+      } else {
+        dom.modeBreakBtn.className = 'game-btn py-2.5 px-3 rounded-2xl border-2 border-emerald-400 bg-emerald-500/25 text-white font-black text-sm sm:text-base shadow-md';
+        dom.modeClassBtn.className = 'game-btn py-2.5 px-3 rounded-2xl border-2 border-slate-600 bg-slate-800/70 text-slate-300 font-black text-sm sm:text-base shadow-md';
+        dom.startModeDesc.innerHTML = '<span class="text-emerald-300 font-bold">课间休闲模式</span>：没有老师管你，尽情在座位上抠屁股边边！<br/>抠多了会引来过道来往同学<span class="text-fuchsia-300 font-bold">奇怪的目光</span>，抠满 30 次还能释放<span class="text-lime-400 font-bold">「小奶屁」</span>再装作无事发生！';
+        dom.startBtn.textContent = '☕ 进入课间休闲！';
+      }
+    }
+
+    function switchMode(newMode) {
+      STATE.mode = newMode;
+      startGame();
+    }
+
+    function startGame() {
+      SoundFX.init();
+      dom.startScreen.classList.add('hidden');
+      dom.endScreen.classList.add('hidden');
+      dom.endScreen.classList.remove('flex');
+      dom.hud.classList.remove('hidden');
+      dom.hud.classList.add('flex');
+      dom.crosshair.classList.remove('hidden');
+
+      // 重置状态
+      STATE.phase = STATE.mode === 'BREAK' ? 'BREAK' : 'INTRO';
+      STATE.suspicion = 0;
+      STATE.breakAttention = 0;
+      STATE.fartCharge = 0;
+      STATE.fartCloudTimer = 0;
+      STATE.innocentTimer = 0;
+      STATE.authority = STATE.maxAuthority;
+      STATE.crumbs = 0;
+      STATE.totalCrumbsCollected = 0;
+      STATE.combo = 0;
+      STATE.maxCombo = 0;
+      STATE.cheerMultiplier = 1.0;
+      STATE.timeLeft = 90;
+      STATE.arenaLerp = 0;
+      STATE.teacherRage = false;
+      STATE.lookHold = false;
+      STATE.lookToggle = false;
+      STATE.lookBackLerp = 0;
+      STATE.questionIndex = 0;
+      STATE.lastQuestionTime = 0;
+
+      if (frontStudent) {
+        frontStudent.turnLerp = 0;
+        frontStudent.talkTimer = 0;
+      }
+
+      // 重置老师、教室门与课间走动同学
+      teacherGroup.visible = STATE.mode === 'CLASS';
+      teacherGroup.position.set(0, 0.25, -7.8);
+      teacherGroup.rotation.set(0, 0, 0);
+      teacherParts.ruler.visible = true;
+      if (teacherParts.setSquareMesh) teacherParts.setSquareMesh.visible = false;
+      teacherParts.targetX = 0;
+      teacherParts.targetZ = -7.8;
+      teacherParts.moveChangeTimer = 0.4;
+      classroomDoorPivot.rotation.y = 0;
+
+      walkers.forEach((w) => {
+        w.root.visible = STATE.mode === 'BREAK';
+        w.weirdLookLerp = 0;
+        w.stareCooldown = 0;
+      });
+
+      // 清空弹幕
+      projectiles.forEach(p => scene.remove(p.mesh));
+      projectiles.length = 0;
+      enemyProjectiles.forEach(p => scene.remove(p.mesh));
+      enemyProjectiles.length = 0;
+
+      // 根据模式切换 HUD
+      if (STATE.mode === 'BREAK') {
+        dom.timerBadge.classList.add('hidden');
+        dom.suspicionPanel.classList.add('hidden');
+        dom.bossPanel.classList.add('hidden');
+        dom.breakPanel.classList.remove('hidden');
+        dom.cheerPanel.classList.add('hidden');
+        dom.btnThrow.classList.add('hidden');
+        dom.btnUlt.classList.add('hidden');
+        dom.missionText.textContent = '课间休闲：尽情抠边边，攒满 30 次放小奶屁！';
+        dom.modeSwitchText.textContent = '📚 切上课模式';
+        dom.modeSwitchBtn.className = 'game-btn bg-amber-600/90 hover:bg-amber-500 text-white border-2 border-amber-300 rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-black shadow-lg flex items-center gap-1';
+      } else {
+        dom.timerBadge.classList.remove('hidden');
+        dom.suspicionPanel.classList.remove('hidden');
+        dom.bossPanel.classList.add('hidden');
+        dom.breakPanel.classList.add('hidden');
+        dom.cheerPanel.classList.remove('hidden');
+        dom.btnThrow.classList.remove('hidden');
+        dom.btnUlt.classList.remove('hidden');
+        dom.missionText.textContent = '在课桌下偷偷抠屁股边边！';
+        dom.modeSwitchText.textContent = '☕ 切课间模式';
+        dom.modeSwitchBtn.className = 'game-btn bg-emerald-600/90 hover:bg-emerald-500 text-white border-2 border-emerald-300 rounded-xl px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-black shadow-lg flex items-center gap-1';
+      }
+
+      BGMManager.syncWithState();
+      updateHUD();
+    }
+
+    // 动作 1：抠屁股边边（掉渣 + 连击 + 小奶屁充能 + 察觉度/关注度上升）
+    function doScratch() {
+      if (STATE.phase !== 'INTRO' && STATE.phase !== 'BATTLE' && STATE.phase !== 'BREAK') return;
+      SoundFX.init();
+
+      const now = performance.now();
+      if (now - STATE.lastScratchTime < 2200) {
+        STATE.combo++;
+      } else {
+        STATE.combo = 1;
+      }
+      STATE.maxCombo = Math.max(STATE.maxCombo, STATE.combo);
+      STATE.lastScratchTime = now;
+
+      // 小奶屁充能（每抠一次 +1，满 30 次即可释放）
+      const wasReady = STATE.fartCharge >= STATE.maxFartCharge;
+      STATE.fartCharge = Math.min(STATE.maxFartCharge, STATE.fartCharge + 1);
+      if (!wasReady && STATE.fartCharge >= STATE.maxFartCharge) {
+        showCenterBanner('💨 小奶屁已就绪！(按 R 释放)', 'text-lime-300', 1100);
+      }
+
+      // 触发屁股外侧手指抠动动画与掉渣粒子
+      firstPersonRig.leftScratchAnim = 1.0;
+      SoundFX.playScratch(STATE.combo);
+      spawnScratchParticles(STATE.phase === 'BATTLE' ? 12 : 8);
+
+      if (STATE.phase === 'BREAK') {
+        // 课间休闲模式：自由掉渣，但抠多了会引起过往同学注意
+        STATE.breakAttention = Math.min(100, STATE.breakAttention + 8.5);
+        STATE.crumbs = Math.min(STATE.maxCrumbs, STATE.crumbs + 5);
+        STATE.totalCrumbsCollected += 5;
+        updateHUD();
+
+        // 前排同学偶尔也会好奇转头问一句
+        if (frontStudent && (now - STATE.lastQuestionTime > 4200) && STATE.breakAttention > 35) {
+          STATE.lastQuestionTime = now;
+          frontStudent.talkTimer = 2.2;
+          const qLines = ['课间也不休息一直在抠边边？', '抠边边真的有这么解压吗？', '你手不酸啊…'];
+          SoundFX.playQuestion();
+          showComicBubble(frontStudent.unit.position.clone().add(new THREE.Vector3(0, 1.85, 0)), qLines[STATE.questionIndex % qLines.length]);
+          STATE.questionIndex++;
+        }
+      } else if (STATE.phase === 'INTRO') {
+        STATE.suspicion = Math.min(STATE.maxSuspicion, STATE.suspicion + 20);
+        STATE.crumbs = Math.min(STATE.maxCrumbs, STATE.crumbs + 4);
+        STATE.totalCrumbsCollected += 4;
+        BGMManager.syncWithState();
+        updateHUD();
+
+        // 触发正前方同学好奇转头发问！
+        if (frontStudent && (now - STATE.lastQuestionTime > 2600)) {
+          STATE.lastQuestionTime = now;
+          frontStudent.talkTimer = 2.4;
+          const questions = [
+            '为什么要抠边边？',
+            '抠边边真的有这么好吗？',
+            '你老抠屁股干嘛呀？',
+            '掉下来的渣是什么呀？'
+          ];
+          const qText = questions[STATE.questionIndex % questions.length];
+          STATE.questionIndex++;
+          SoundFX.playQuestion();
+          showComicBubble(frontStudent.unit.position.clone().add(new THREE.Vector3(0, 1.85, 0)), qText);
+        }
+
+        if (STATE.suspicion >= STATE.maxSuspicion) {
+          triggerTeacherRage();
+        }
+      } else if (STATE.phase === 'BATTLE') {
+        // 同学们助威倍率随连击提升 (x1.0 ~ x3.0)
+        STATE.cheerMultiplier = Math.min(3.0, 1.0 + Math.floor(STATE.combo / 10) * 0.25);
+        const gained = Math.round((3 + Math.min(STATE.combo * 0.15, 5)) * STATE.cheerMultiplier);
+        STATE.crumbs = Math.min(STATE.maxCrumbs, STATE.crumbs + gained);
+        STATE.totalCrumbsCollected += gained;
+        updateHUD();
+      }
+    }
+
+    // 动作 4：释放绝招「小奶屁」（抠满 30 次触发，极臭，吸引师生质问，随后装傻否认）
+    function doFart() {
+      if (STATE.phase !== 'INTRO' && STATE.phase !== 'BATTLE' && STATE.phase !== 'BREAK') return;
+      SoundFX.init();
+      if (STATE.fartCharge < STATE.maxFartCharge) {
+        showCenterBanner(`还需抠 ${STATE.maxFartCharge - STATE.fartCharge} 次才能放小奶屁！`, 'text-lime-300', 800);
+        return;
+      }
+
+      STATE.fartCharge = 0;
+      STATE.fartCloudTimer = 4.2;
+      STATE.screenShake = 0.28;
+
+      SoundFX.playFart();
+      spawnFartCloud();
+
+      // 绿色臭气屏闪
+      dom.stinkVignette.style.opacity = '1';
+      setTimeout(() => { dom.stinkVignette.style.opacity = '0'; }, 1800);
+
+      showCenterBanner('💨 超级小奶屁！！', 'text-lime-400', 1000);
+
+      // 1. 引起同学们的剧烈质问反应
+      if (frontStudent) {
+        frontStudent.talkTimer = 2.8;
+        showComicBubble(frontStudent.unit.position.clone().add(new THREE.Vector3(0, 1.9, 0)), '呕！！好臭！是谁放的小奶屁？！');
+      }
+
+      if (STATE.phase === 'BREAK') {
+        STATE.breakAttention = 100;
+        walkers.forEach((w, idx) => {
+          setTimeout(() => {
+            if (STATE.phase === 'BREAK') {
+              const reactions = ['好臭啊！谁放的屁？！', '救命！这股味儿是从你那飘的吧！', '生化武器？！谁干的！'];
+              showComicBubble(w.root.position.clone().add(new THREE.Vector3(0, 1.9, 0)), reactions[idx % reactions.length]);
+            }
+          }, 220 + idx * 240);
+        });
+      } else if (STATE.phase === 'INTRO') {
+        // 上课模式：快速大幅拉高张老师察觉度，并让张老师当场质问
+        STATE.suspicion = Math.min(STATE.maxSuspicion, STATE.suspicion + 58);
+        BGMManager.syncWithState();
+        setTimeout(() => {
+          if (STATE.phase === 'INTRO') {
+            showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.75, 0)), '咳咳！谁在下面放这么臭的屁？！快站起来！');
+          }
+        }, 300);
+        if (STATE.suspicion >= STATE.maxSuspicion) {
+          setTimeout(() => {
+            if (STATE.phase === 'INTRO') triggerTeacherRage();
+          }, 1250);
+        }
+      } else if (STATE.phase === 'BATTLE') {
+        // 战斗模式：臭气冲击波直接重创老师权威值！
+        const dmg = 135;
+        STATE.authority = Math.max(0, STATE.authority - dmg);
+        teacherParts.hitFlashTimer = 0.25;
+        showDamageText(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `-${dmg} 小奶屁熏击！`, '#a3e635', 'text-2xl sm:text-4xl');
+        setTimeout(() => {
+          if (STATE.phase === 'BATTLE') {
+            showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.75, 0)), '呕！你打架怎么还放毒屁？！');
+          }
+        }, 280);
+        checkTeacherRage();
+        if (STATE.authority <= 0) {
+          endGame(true);
+        }
+      }
+
+      // 2. 约 0.95 秒后，玩家装作什么事都没发生，并矢口否认不是自己放的屁！
+      setTimeout(() => {
+        if (STATE.phase !== 'START' && STATE.phase !== 'VICTORY' && STATE.phase !== 'DEFEAT') {
+          showPlayerDenial();
+        }
+      }, 950);
+
+      updateHUD();
+    }
+
+    // 触发老师暴怒 -> 3-2-1 教室变形倒计时 -> 进入权威值对决
+    function triggerTeacherRage() {
+      if (STATE.phase !== 'INTRO') return;
+      STATE.phase = 'COUNTDOWN';
+      BGMManager.syncWithState();
+      SoundFX.playAlarm();
+      dom.suspicionPanel.classList.add('hidden');
+      dom.missionText.textContent = '老师暴怒！教室变形中，准备战斗！';
+      showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.75, 0)), '站起来！上课抠什么边边！！');
+      showCenterBanner('⚠️ 张老师暴怒！！', 'text-red-500', 1000);
+
+      const steps = ['3', '2', '1', '开抠！！'];
+      steps.forEach((label, idx) => {
+        setTimeout(() => {
+          if (STATE.phase !== 'COUNTDOWN') return;
+          SoundFX.playBeep(idx === 3);
+          showCenterBanner(label, idx === 3 ? 'text-amber-400' : 'text-white', 900);
+          if (idx === 3) {
+            STATE.phase = 'BATTLE';
+            STATE.battleStartTime = performance.now();
+            dom.bossPanel.classList.remove('hidden');
+            dom.missionText.textContent = '用渣滓击溃张老师的权威值！';
+            updateHUD();
+          }
+        }, 1100 + idx * 950);
+      });
+    }
+
+    // 动作 2：投掷渣滓攻击老师（消耗 5 渣滓）
+    function doThrow() {
+      if (STATE.phase !== 'BATTLE') return;
+      SoundFX.init();
+      if (STATE.crumbs < 5) {
+        showCenterBanner('渣滓不足！快抠边边！', 'text-amber-300', 650);
+        return;
+      }
+
+      STATE.crumbs -= 5;
+      firstPersonRig.rightThrowAnim = 1.0;
+      SoundFX.playThrow(false);
+
+      const startPos = camera.position.clone().add(new THREE.Vector3(0.32, -0.18, -0.5));
+      const dir = STATE.aimWorldPoint.clone().sub(startPos).normalize();
+      const mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.14, 0),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xd97706, emissiveIntensity: 0.35 })
+      );
+      mesh.position.copy(startPos);
+      scene.add(mesh);
+
+      projectiles.push({
+        mesh,
+        vel: dir.multiplyScalar(22),
+        damage: 24 + Math.min(STATE.combo, 30),
+        isUlt: false,
+        life: 2.2
+      });
+      updateHUD();
+    }
+
+    // 动作 3：Q 键超级屑击大招（消耗 50 渣滓）
+    function doUltimate() {
+      if (STATE.phase !== 'BATTLE') return;
+      SoundFX.init();
+      if (STATE.crumbs < 50) {
+        showCenterBanner('需要 50 渣滓才能释放超级屑击！', 'text-fuchsia-300', 750);
+        return;
+      }
+
+      STATE.crumbs -= 50;
+      STATE.screenShake = 0.25;
+      firstPersonRig.rightThrowAnim = 1.0;
+      SoundFX.playThrow(true);
+      showCenterBanner('💥 超级屑击！！', 'text-fuchsia-400', 850);
+
+      const startPos = camera.position.clone().add(new THREE.Vector3(0.2, -0.15, -0.5));
+      const baseDir = STATE.aimWorldPoint.clone().sub(startPos).normalize();
+
+      for (let i = -2; i <= 2; i++) {
+        const dir = baseDir.clone();
+        dir.x += i * 0.08;
+        dir.y += (Math.random() - 0.5) * 0.04;
+        dir.normalize();
+
+        const mesh = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.26, 0),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xc026d3, emissiveIntensity: 0.7 })
+        );
+        mesh.position.copy(startPos);
+        scene.add(mesh);
+
+        projectiles.push({
+          mesh,
+          vel: dir.multiplyScalar(24),
+          damage: 45,
+          isUlt: true,
+          life: 2.4
+        });
+      }
+      updateHUD();
+    }
+
+    // 老师扔粉笔反击
+    function teacherThrowChalk() {
+      const startPos = teacherGroup.position.clone().add(new THREE.Vector3(0.45, 1.7, 0.3));
+      const targetPos = camera.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.1, 0));
+      const dir = targetPos.sub(startPos).normalize();
+
+      const chalk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.36, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe2e8f0, emissiveIntensity: 0.4 })
+      );
+      chalk.position.copy(startPos);
+      chalk.rotation.x = Math.PI / 2;
+      scene.add(chalk);
+
+      enemyProjectiles.push({
+        type: 'chalk',
+        mesh: chalk,
+        vel: dir.multiplyScalar(STATE.teacherRage ? 14.5 : 10.5),
+        life: 3.0
+      });
+    }
+
+    // 老师狂暴专属：高速旋转大三角尺攻击
+    function teacherThrowSetSquare() {
+      SoundFX.playRulerThrow();
+      const startPos = teacherGroup.position.clone().add(new THREE.Vector3(-0.45, 1.65, 0.35));
+      const targetPos = camera.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, -0.08, 0));
+      const dir = targetPos.sub(startPos).normalize();
+
+      const rulerProj = createSetSquareMesh(0.95);
+      rulerProj.position.copy(startPos);
+      scene.add(rulerProj);
+
+      enemyProjectiles.push({
+        type: 'setSquare',
+        mesh: rulerProj,
+        vel: dir.multiplyScalar(15.5),
+        life: 3.2
+      });
+    }
+
+    // 检测是否触发 30% 血量狂暴模式
+    function checkTeacherRage() {
+      if (!STATE.teacherRage && STATE.authority <= STATE.maxAuthority * 0.3 && STATE.authority > 0) {
+        STATE.teacherRage = true;
+        STATE.screenShake = 0.32;
+        if (teacherParts.setSquareMesh) teacherParts.setSquareMesh.visible = true;
+        SoundFX.playAlarm();
+        BGMManager.syncWithState();
+        showCenterBanner('🔥 张老师狂暴模式！！', 'text-red-500', 1100);
+        showComicBubble(teacherGroup.position.clone().add(new THREE.Vector3(0, 2.75, 0)), '气死我了！吃我无敌大三角尺！！');
+        spawnBurstParticles(teacherGroup.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 0xef4444, 26, 7);
+        updateHUD();
+      }
+    }
+
+    /* =========================================================================
+       6. HUD 界面同步更新
+    ========================================================================= */
+    function updateHUD() {
+      // 察觉度（上课偷抠阶段）
+      const suspPct = Math.round(STATE.suspicion);
+      dom.suspicionText.textContent = `${suspPct}%`;
+      dom.suspicionBar.style.width = `${suspPct}%`;
+      if (suspPct >= 70) {
+        dom.suspicionStatus.textContent = '【张老师】眉头紧锁，死死盯着你！';
+      } else if (suspPct >= 30) {
+        dom.suspicionStatus.textContent = '【张老师】好像听到了奇怪的沙沙声…';
+      } else if (suspPct > 0) {
+        dom.suspicionStatus.textContent = '【张老师】略有察觉（停手可降低）';
+      } else {
+        dom.suspicionStatus.textContent = '【张老师】正在讲课（未察觉）';
+      }
+
+      // 权威值与狂暴状态面板
+      const authPct = Math.max(0, (STATE.authority / STATE.maxAuthority) * 100);
+      dom.authorityText.textContent = `${Math.ceil(STATE.authority)} / ${STATE.maxAuthority}`;
+      dom.authorityBar.style.width = `${authPct}%`;
+      if (dom.bossNameText) {
+        if (STATE.teacherRage) {
+          dom.bossNameText.textContent = '【班主任·张老师 · 🔥狂暴】';
+          dom.bossNameText.className = 'text-red-400 animate-pulse';
+          dom.bossPanel.classList.add('border-red-400', 'shadow-red-500/40');
+        } else {
+          dom.bossNameText.textContent = '【班主任·张老师】';
+          dom.bossNameText.className = 'text-amber-300';
+          dom.bossPanel.classList.remove('border-red-400', 'shadow-red-500/40');
+        }
+      }
+
+      // 视角状态提示
+      const isLooking = STATE.lookHold || STATE.lookToggle;
+      if (isLooking) {
+        dom.viewModeBadge.textContent = '转头特写：正在抠屁股边边';
+        dom.viewModeBadge.className = 'text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400 text-emerald-300';
+      } else if (STATE.innocentTimer > 0) {
+        dom.viewModeBadge.textContent = '😇 装傻中（无事发生）';
+        dom.viewModeBadge.className = 'text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300 text-amber-200';
+      } else {
+        dom.viewModeBadge.textContent = '常规视角';
+        dom.viewModeBadge.className = 'text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/60 text-sky-300';
+      }
+
+      // 课间模式路人注目度
+      if (STATE.phase === 'BREAK') {
+        const att = Math.round(STATE.breakAttention);
+        dom.breakAttentionText.textContent = `${att}%`;
+        dom.breakAttentionBar.style.width = `${att}%`;
+        if (STATE.fartCloudTimer > 0) {
+          dom.breakStatus.textContent = '💨 教室弥漫小奶屁！（全班捂鼻质问中）';
+        } else if (att >= 65) {
+          dom.breakStatus.textContent = '👀 过道同学纷纷投来极其奇怪的眼光！';
+        } else if (att >= 25) {
+          dom.breakStatus.textContent = '🤨 路过的同学注意到了你在抠屁股…';
+        } else {
+          dom.breakStatus.textContent = '☕ 课间休闲中（无老师，自由抠边边）';
+        }
+      }
+
+      // 小奶屁技能充能按钮
+      if (STATE.fartCharge >= STATE.maxFartCharge) {
+        dom.btnFartLabel.textContent = '💨 释放小奶屁！';
+        dom.btnFart.classList.remove('opacity-55');
+        dom.btnFart.classList.add('animate-pulse');
+      } else {
+        dom.btnFartLabel.textContent = `💨 小奶屁 (${STATE.fartCharge}/${STATE.maxFartCharge})`;
+        dom.btnFart.classList.add('opacity-55');
+        dom.btnFart.classList.remove('animate-pulse');
+      }
+
+      // 渣滓与连击
+      dom.crumbsText.textContent = STATE.crumbs;
+      if (STATE.combo > 1) {
+        dom.comboBadge.classList.remove('hidden');
+        dom.comboText.textContent = `COMBO x${STATE.combo}!`;
+        dom.comboSub.textContent = `掉渣速度 +${Math.min(STATE.combo * 5, 250)}%`;
+      } else {
+        dom.comboBadge.classList.add('hidden');
+      }
+
+      // 助威倍率
+      dom.multiplierText.textContent = `x${STATE.cheerMultiplier.toFixed(2).replace(/\.00$/, '.0')}`;
+
+      // 倒计时
+      const t = Math.max(0, Math.ceil(STATE.timeLeft));
+      const m = String(Math.floor(t / 60)).padStart(2, '0');
+      const s = String(t % 60).padStart(2, '0');
+      dom.timerText.textContent = `${m}:${s}`;
+
+      // 大招按钮高亮状态
+      if (STATE.crumbs >= 50 && STATE.phase === 'BATTLE') {
+        dom.btnUlt.classList.remove('opacity-50');
+      } else {
+        dom.btnUlt.classList.add('opacity-50');
+      }
+    }
+
+    /* =========================================================================
+       7. 主渲染循环与物理/AI 更新
+    ========================================================================= */
+    const raycaster = new THREE.Raycaster();
+    const aimPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 7.8);
+    let cheerBubbleTimer = 2.0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. 视角控制：常规向前瞄准 vs 转头俯视左下方（屁股外侧细节）
+      const wantLookBack = STATE.lookHold || STATE.lookToggle;
+      STATE.lookBackLerp = THREE.MathUtils.lerp(STATE.lookBackLerp, wantLookBack ? 1 : 0, Math.min(1, dt * 8));
+
+      const normalRotY = -STATE.mouseNDC.x * 0.22;
+      const normalRotX = STATE.mouseNDC.y * 0.14;
+      const lookBackRotY = 0.78;   // 向左转头
+      const lookBackRotX = -0.95;  // 俯视臀部外侧
+
+      camera.rotation.y = THREE.MathUtils.lerp(normalRotY, lookBackRotY, STATE.lookBackLerp);
+      camera.rotation.x = THREE.MathUtils.lerp(normalRotX, lookBackRotX, STATE.lookBackLerp);
+
+      const baseCamX = THREE.MathUtils.lerp(0, 0.18, STATE.lookBackLerp);
+      const baseCamY = THREE.MathUtils.lerp(1.55, 1.38, STATE.lookBackLerp);
+      const baseCamZ = THREE.MathUtils.lerp(5.2, 5.42, STATE.lookBackLerp);
+
+      if (STATE.screenShake > 0) {
+        STATE.screenShake = Math.max(0, STATE.screenShake - dt * 1.4);
+        camera.position.set(
+          baseCamX + (Math.random() - 0.5) * STATE.screenShake * 0.4,
+          baseCamY + (Math.random() - 0.5) * STATE.screenShake * 0.4,
+          baseCamZ
+        );
+      } else {
+        camera.position.set(baseCamX, baseCamY, baseCamZ);
+      }
+
+      // 转头看细节时隐藏常规肩部提示与右手，让特写视野更干净
+      firstPersonRig.leftShoulderHint.visible = STATE.lookBackLerp < 0.35;
+      firstPersonRig.rightHandGroup.visible = STATE.lookBackLerp < 0.35;
+
+      // 计算 3D 瞄准点
+      raycaster.setFromCamera(STATE.mouseNDC, camera);
+      raycaster.ray.intersectPlane(aimPlane, STATE.aimWorldPoint);
+
+      // 2. 第一视角抠屁股动画（手指关节来回抠动 + 臀部布料轻微形变）与右手投掷
+      if (firstPersonRig.leftScratchAnim > 0) {
+        firstPersonRig.leftScratchAnim = Math.max(0, firstPersonRig.leftScratchAnim - dt * 5.8);
+        const s = Math.sin(firstPersonRig.leftScratchAnim * Math.PI * 4);
+        // 屁股外侧的手来回抠动
+        firstPersonRig.hipScratchHand.position.y = 0.72 + s * 0.045;
+        firstPersonRig.hipScratchHand.position.z = 0.02 + Math.cos(firstPersonRig.leftScratchAnim * Math.PI * 4) * 0.035;
+        // 臀部布料被抠时的轻微形变
+        firstPersonRig.leftButt.scale.set(1.05 - Math.abs(s) * 0.045, 0.82 + Math.abs(s) * 0.03, 1.12);
+        // 常规视角左肩小幅抽动提示
+        firstPersonRig.leftShoulderHint.position.y = -0.38 + s * 0.025;
+        firstPersonRig.fingers.forEach((fg, idx) => {
+          fg.rotation.z = Math.sin(firstPersonRig.leftScratchAnim * Math.PI * 6 + idx * 0.6) * 0.35;
+        });
+      } else {
+        firstPersonRig.leftButt.scale.set(1.05, 0.82, 1.12);
+        firstPersonRig.leftShoulderHint.position.y = -0.38;
+      }
+
+      if (firstPersonRig.rightThrowAnim > 0) {
+        firstPersonRig.rightThrowAnim = Math.max(0, firstPersonRig.rightThrowAnim - dt * 5.5);
+        const t = Math.sin(firstPersonRig.rightThrowAnim * Math.PI);
+        firstPersonRig.rightHandGroup.position.z = -0.55 - t * 0.18;
+        firstPersonRig.rightHandGroup.position.y = -0.24 + t * 0.08;
+      }
+
+      // 2.5 阶段一（上课偷抠）：老师察觉度自然下降机制（停止抠 0.6 秒后，每秒降 14% 直至归零）
+      if (STATE.phase === 'INTRO' && STATE.suspicion > 0) {
+        const sinceScratch = (performance.now() - STATE.lastScratchTime) / 1000;
+        if (sinceScratch > 0.6) {
+          STATE.suspicion = Math.max(0, STATE.suspicion - 14 * dt);
+          if (STATE.suspicion <= 0) {
+            BGMManager.syncWithState();
+          }
+          updateHUD();
+        }
+      }
+
+      // 2.6 小奶屁与装傻计时器 + 课间模式路人注目度衰减
+      if (STATE.fartCloudTimer > 0) {
+        STATE.fartCloudTimer = Math.max(0, STATE.fartCloudTimer - dt);
+      }
+      if (STATE.innocentTimer > 0) {
+        STATE.innocentTimer = Math.max(0, STATE.innocentTimer - dt);
+        if (STATE.innocentTimer === 0) updateHUD();
+      }
+      if (STATE.phase === 'BREAK' && STATE.breakAttention > 0) {
+        const sinceScratch = (performance.now() - STATE.lastScratchTime) / 1000;
+        if (sinceScratch > 1.2 && STATE.fartCloudTimer <= 0) {
+          STATE.breakAttention = Math.max(0, STATE.breakAttention - 7.5 * dt);
+          updateHUD();
+        }
+      }
+
+      // 3. 教室环境变形动画（3-2-1 倒计时期间平滑滑向两侧）
+      if (STATE.phase === 'COUNTDOWN' || STATE.phase === 'BATTLE' || STATE.phase === 'VICTORY') {
+        STATE.arenaLerp = Math.min(1, STATE.arenaLerp + dt * 0.65);
+      } else {
+        STATE.arenaLerp = Math.max(0, STATE.arenaLerp - dt * 1.5);
+      }
+
+      const smoothT = STATE.arenaLerp * STATE.arenaLerp * (3 - 2 * STATE.arenaLerp);
+      const sinceScratchSec = (performance.now() - STATE.lastScratchTime) / 1000;
+
+      students.forEach((st) => {
+        st.unit.position.lerpVectors(st.lecturePos, st.battlePos, smoothT);
+        st.unit.rotation.y = THREE.MathUtils.lerp(st.lectureRotY, st.battleRotY, smoothT);
+
+        if ((STATE.phase === 'INTRO' || STATE.phase === 'BREAK') && st.isFront) {
+          // 正前方同学：玩家偷抠或放小奶屁时平滑转头约 160° 看向玩家，停抠后转回黑板
+          const shouldLookAtPlayer = (STATE.lastScratchTime > 0 && sinceScratchSec < 2.6) || STATE.fartCloudTimer > 0;
+          st.turnLerp = THREE.MathUtils.lerp(st.turnLerp, shouldLookAtPlayer ? 1 : 0, Math.min(1, dt * 5.5));
+          st.headGroup.rotation.y = st.turnLerp * 2.78; // 约 160 度
+          st.torsoGroup.rotation.y = st.turnLerp * 0.35; // 轻微转肩
+          // 挑眉好奇表情
+          st.browL.position.y = 0.085 + st.turnLerp * 0.022;
+          st.browR.position.y = 0.085 + st.turnLerp * 0.015;
+          // 说话嘴巴张合动画
+          if (st.talkTimer > 0) {
+            st.talkTimer -= dt;
+            st.mouth.scale.y = 1 + Math.abs(Math.sin(elapsed * 18)) * 1.8;
+          } else {
+            st.mouth.scale.y = 1;
+          }
+          st.studentGroup.position.y = 0.48;
+          st.lArm.rotation.x = -0.3;
+          st.rArm.rotation.x = -0.3;
+        } else if (STATE.phase === 'BATTLE' || STATE.phase === 'VICTORY') {
+          // 战斗与胜利期间，同学们面向中央，一边举手欢呼一边疯狂抠屁股边边！
+          st.headGroup.rotation.y = THREE.MathUtils.lerp(st.headGroup.rotation.y, 0, dt * 6);
+          st.torsoGroup.rotation.y = THREE.MathUtils.lerp(st.torsoGroup.rotation.y, 0, dt * 6);
+          const bounce = Math.abs(Math.sin(elapsed * 8 + st.phaseOffset)) * 0.14;
+          st.studentGroup.position.y = 0.48 + bounce;
+          st.lArm.rotation.x = -2.4 + Math.sin(elapsed * 12 + st.phaseOffset) * 0.4;
+          // 右手伸向后下方屁股边边快速抠动
+          st.rArm.rotation.x = 0.45 + Math.sin(elapsed * 22 + st.phaseOffset) * 0.35;
+          st.mouth.scale.y = 1 + Math.abs(Math.sin(elapsed * 14 + st.phaseOffset)) * 1.5;
+        } else {
+          st.headGroup.rotation.y = THREE.MathUtils.lerp(st.headGroup.rotation.y, 0, dt * 6);
+          st.torsoGroup.rotation.y = THREE.MathUtils.lerp(st.torsoGroup.rotation.y, 0, dt * 6);
+          st.studentGroup.position.y = 0.48;
+          st.lArm.rotation.x = -0.3;
+          st.rArm.rotation.x = -0.3;
+          st.mouth.scale.y = 1;
+        }
+      });
+
+      // 4. 同学们随机助威气泡
+      if (STATE.phase === 'BATTLE') {
+        cheerBubbleTimer -= dt;
+        if (cheerBubbleTimer <= 0) {
+          cheerBubbleTimer = 1.8 + Math.random() * 1.4;
+          const randomSt = students[Math.floor(Math.random() * students.length)];
+          const cheers = ['抠起来！', '加油抠！', '掉渣加成+100%！', '老师撑不住了！', '再来一波屑击！'];
+          const msg = cheers[Math.floor(Math.random() * cheers.length)];
+          showComicBubble(randomSt.unit.position.clone().add(new THREE.Vector3(0, 1.8, 0)), msg);
+        }
+
+        // 连击超时衰减
+        if (STATE.combo > 0 && performance.now() - STATE.lastScratchTime > 2600) {
+          STATE.combo = 0;
+          STATE.cheerMultiplier = 1.0;
+          updateHUD();
+        }
+
+        // 倒计时递减
+        STATE.timeLeft -= dt;
+        updateHUD();
+        if (STATE.timeLeft <= 0) {
+          endGame(false);
+        }
+      }
+
+      // 5. 老师 AI 与动画（上课模式） 或 课间来往同学 AI（课间模式）
+      if (STATE.mode === 'CLASS') {
+        updateTeacher(dt, elapsed);
+      } else if (STATE.phase === 'BREAK') {
+        updateWalkers(dt, elapsed);
+      }
+
+      // 6. 更新玩家渣滓弹幕与碰撞检测
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.life -= dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += dt * 8;
+        p.mesh.rotation.y += dt * 10;
+
+        let hit = false;
+
+        // 检测是否击落老师扔来的粉笔或三角尺
+        for (let j = enemyProjectiles.length - 1; j >= 0; j--) {
+          const ep = enemyProjectiles[j];
+          const hitRadius = ep.type === 'setSquare' ? 0.95 : 0.75;
+          if (p.mesh.position.distanceTo(ep.mesh.position) < hitRadius) {
+            const isRuler = ep.type === 'setSquare';
+            spawnBurstParticles(ep.mesh.position, isRuler ? 0xfacc15 : 0xffffff, isRuler ? 16 : 10, 5);
+            showDamageText(ep.mesh.position, isRuler ? '击飞三角尺！' : '击落粉笔！', isRuler ? '#facc15' : '#38bdf8', 'text-lg sm:text-xl');
+            scene.remove(ep.mesh);
+            enemyProjectiles.splice(j, 1);
+            hit = true;
+            break;
+          }
+        }
+
+        // 检测是否命中张老师
+        if (!hit && STATE.phase === 'BATTLE') {
+          const teacherCenter = teacherGroup.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+          if (p.mesh.position.distanceTo(teacherCenter) < (p.isUlt ? 1.15 : 0.95)) {
+            hit = true;
+            const isCrit = Math.random() < 0.28 || p.isUlt;
+            const dmg = isCrit ? Math.round(p.damage * 1.65) : p.damage;
+            STATE.authority = Math.max(0, STATE.authority - dmg);
+
+            teacherParts.hitFlashTimer = 0.14;
+            SoundFX.playHit(isCrit);
+            spawnBurstParticles(p.mesh.position, isCrit ? 0xf97316 : 0xfde68a, isCrit ? 18 : 10, 5.5);
+            showDamageText(
+              p.mesh.position,
+              isCrit ? `-${dmg} 屑击！` : `-${dmg} 权威值`,
+              isCrit ? '#f97316' : '#facc15',
+              isCrit ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
+            );
+            // 血量低于或等于 30% 进入狂暴模式
+            checkTeacherRage();
+
+            updateHUD();
+            if (STATE.authority <= 0) {
+              endGame(true);
+            }
+          }
+        }
+
+        if (hit || p.life <= 0) {
+          scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // 7. 更新老师粉笔与三角尺弹幕
+      for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        const ep = enemyProjectiles[i];
+        ep.life -= dt;
+        ep.mesh.position.addScaledVector(ep.vel, dt);
+        if (ep.type === 'setSquare') {
+          ep.mesh.rotation.z += dt * 18;
+          ep.mesh.rotation.x += dt * 6;
+        } else {
+          ep.mesh.rotation.z += dt * 12;
+        }
+
+        if (ep.mesh.position.distanceTo(camera.position) < (ep.type === 'setSquare' ? 1.0 : 0.85)) {
+          // 玩家被老师攻击砸中
+          const isRuler = ep.type === 'setSquare';
+          STATE.screenShake = isRuler ? 0.52 : 0.35;
+          STATE.combo = Math.max(0, Math.floor(STATE.combo * (isRuler ? 0.45 : 0.6)));
+          SoundFX.playHit(isRuler);
+          dom.damageVignette.style.opacity = '1';
+          setTimeout(() => { dom.damageVignette.style.opacity = '0'; }, isRuler ? 280 : 180);
+          if (isRuler) {
+            showCenterBanner('💥 被大三角尺砸中！', 'text-red-400', 650);
+          }
+          updateHUD();
+
+          scene.remove(ep.mesh);
+          enemyProjectiles.splice(i, 1);
+          continue;
+        }
+
+        if (ep.life <= 0) {
+          scene.remove(ep.mesh);
+          enemyProjectiles.splice(i, 1);
+        }
+      }
+
+      // 8. 更新所有 3D 粒子
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        pt.vel.y -= pt.gravity * dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        pt.mesh.rotation.x += dt * 6;
+        pt.mesh.rotation.y += dt * 6;
+        const s = Math.max(0.01, pt.life / pt.maxLife);
+        pt.mesh.scale.setScalar(s);
+
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function updateTeacher(dt, elapsed) {
+      if (STATE.phase === 'INTRO' || STATE.phase === 'START') {
+        // 察觉度较高时张老师停顿警觉并看向玩家
+        if (STATE.suspicion > 35 && (performance.now() - STATE.lastScratchTime) < 1000) {
+          teacherParts.rightArm.rotation.x = -1.1;
+          teacherParts.headGroup.rotation.y = Math.sin(elapsed * 14) * 0.12;
+        } else {
+          teacherParts.rightArm.rotation.x = -0.5 + Math.sin(elapsed * 3) * 0.25;
+          teacherParts.headGroup.rotation.y = Math.sin(elapsed * 1.5) * 0.2;
+          teacherGroup.position.x = Math.sin(elapsed * 0.8) * 1.1;
+        }
+      } else if (STATE.phase === 'COUNTDOWN') {
+        // 暴怒挥舞教鞭
+        teacherParts.rightArm.rotation.x = -1.6 + Math.sin(elapsed * 20) * 0.6;
+        teacherParts.leftArm.rotation.x = -1.2 + Math.cos(elapsed * 20) * 0.5;
+        teacherGroup.position.y = 0.25 + Math.abs(Math.sin(elapsed * 14)) * 0.25;
+      } else if (STATE.phase === 'BATTLE') {
+        // 无规律移动：随机选取目标点与节奏，狂暴模式下移速大幅提升且走位更鬼畜
+        teacherParts.moveChangeTimer -= dt;
+        const distToTarget = Math.hypot(
+          teacherParts.targetX - teacherGroup.position.x,
+          teacherParts.targetZ - teacherGroup.position.z
+        );
+
+        if (teacherParts.moveChangeTimer <= 0 || distToTarget < 0.35) {
+          teacherParts.targetX = (Math.random() * 2 - 1) * 4.35;
+          teacherParts.targetZ = STATE.teacherRage
+            ? -8.0 + Math.random() * 2.6   // 狂暴时前后压迫更大
+            : -8.0 + Math.random() * 1.5;  // 常规时在讲台前后不规则游走
+          teacherParts.moveChangeTimer = STATE.teacherRage
+            ? 0.28 + Math.random() * 0.45
+            : 0.55 + Math.random() * 0.85;
+        }
+
+        const speed = STATE.teacherRage ? 7.2 : 3.6;
+        const dx = teacherParts.targetX - teacherGroup.position.x;
+        const dz = teacherParts.targetZ - teacherGroup.position.z;
+        const len = Math.hypot(dx, dz);
+        if (len > 0.05) {
+          const step = Math.min(len, speed * dt);
+          teacherGroup.position.x += (dx / len) * step;
+          teacherGroup.position.z += (dz / len) * step;
+        }
+
+        // 狂暴时剧烈跳跃与双臂狂舞
+        const bobFreq = STATE.teacherRage ? 18 : 10;
+        teacherGroup.position.y = 0.25 + Math.abs(Math.sin(elapsed * bobFreq)) * (STATE.teacherRage ? 0.18 : 0.1);
+        teacherParts.rightArm.rotation.x = -1.0 + Math.sin(elapsed * (STATE.teacherRage ? 20 : 12)) * 0.55;
+        if (STATE.teacherRage) {
+          teacherParts.leftArm.rotation.x = -1.2 + Math.cos(elapsed * 22) * 0.6;
+        } else {
+          teacherParts.leftArm.rotation.x = -0.3 + Math.sin(elapsed * 8) * 0.2;
+        }
+
+        // 定期发动攻击：狂暴时攻速更快且加入高速旋转大三角尺攻击
+        teacherParts.throwCooldown -= dt;
+        if (teacherParts.throwCooldown <= 0) {
+          if (STATE.teacherRage) {
+            teacherParts.throwCooldown = 1.15 + Math.random() * 0.55;
+            if (Math.random() < 0.65) {
+              teacherThrowSetSquare();
+            } else {
+              teacherThrowChalk();
+            }
+          } else {
+            teacherParts.throwCooldown = 2.4 + Math.random() * 1.0;
+            teacherThrowChalk();
+          }
+        }
+      } else if (STATE.phase === 'VICTORY') {
+        // 门打开，张老师转身疯狂向右侧教室门逃跑！
+        classroomDoorPivot.rotation.y = THREE.MathUtils.lerp(classroomDoorPivot.rotation.y, -Math.PI / 1.8, dt * 4);
+        teacherGroup.rotation.y = Math.PI / 2;
+        teacherGroup.position.x += 7.5 * dt;
+        teacherGroup.position.z = THREE.MathUtils.lerp(teacherGroup.position.z, -6.9, dt * 3);
+        teacherGroup.position.y = 0.25 + Math.abs(Math.sin(elapsed * 22)) * 0.22;
+        teacherParts.leftLeg.rotation.x = Math.sin(elapsed * 22) * 0.9;
+        teacherParts.rightLeg.rotation.x = -Math.sin(elapsed * 22) * 0.9;
+      }
+
+      // 受击闪红效果 & 狂暴泛红状态
+      if (teacherParts.hitFlashTimer > 0) {
+        teacherParts.hitFlashTimer -= dt;
+        teacherParts.torso.material.color.setHex(0xef4444);
+      } else if (STATE.teacherRage && STATE.phase === 'BATTLE') {
+        const pulse = Math.sin(elapsed * 16) > 0 ? 0xb91c1c : 0x991b1b;
+        teacherParts.torso.material.color.setHex(pulse);
+      } else {
+        teacherParts.torso.material.color.setHex(teacherParts.origVestColor);
+      }
+    }
+
+    // 课间模式：来往走动的同学 AI，经过玩家身边时投来奇怪的眼光
+    function updateWalkers(dt, elapsed) {
+      const playerPos = new THREE.Vector3(0, 1.2, 5.2);
+      const weirdBubbles = [
+        '他课间一直在抠屁股…好怪👀',
+        '眼神逐渐奇怪🤨',
+        '救命，他怎么抠得这么起劲？',
+        '兄弟，边边都要被你抠秃了…',
+        '这是什么神秘仪式吗？'
+      ];
+
+      walkers.forEach((w, idx) => {
+        const distToPlayer = w.root.position.distanceTo(playerPos);
+        const isNoticing = (STATE.breakAttention >= 22 || STATE.fartCloudTimer > 0) && distToPlayer < 4.6;
+
+        // 经过并注意到玩家时放慢脚步
+        const moveFactor = isNoticing ? 0.42 : 1.0;
+        const pathLen = Math.max(0.1, w.start.distanceTo(w.end));
+        w.progress += (w.speed * moveFactor * dt / pathLen) * w.dir;
+        if (w.progress >= 1) { w.progress = 1; w.dir = -1; }
+        if (w.progress <= 0) { w.progress = 0; w.dir = 1; }
+
+        const prevPos = w.root.position.clone();
+        w.root.position.lerpVectors(w.start, w.end, w.progress);
+        const moveVec = w.root.position.clone().sub(prevPos);
+        if (moveVec.lengthSq() > 0.00001) {
+          // 同学模型脸朝 -Z，所以朝向移动方向需加 PI
+          const targetBodyYaw = Math.atan2(moveVec.x, moveVec.z) + Math.PI;
+          w.root.rotation.y = targetBodyYaw;
+        }
+
+        // 迈步摆腿与摆臂动画
+        const walkPhase = elapsed * (isNoticing ? 4.5 : 8.5) + idx * 1.7;
+        w.standLegL.rotation.x = Math.sin(walkPhase) * 0.55;
+        w.standLegR.rotation.x = -Math.sin(walkPhase) * 0.55;
+        w.lArm.rotation.x = -Math.sin(walkPhase) * 0.45;
+        w.rArm.rotation.x = Math.sin(walkPhase) * 0.45;
+        w.studentGroup.position.y = 0.72 + Math.abs(Math.sin(walkPhase)) * 0.04;
+
+        // 转头以“奇怪的眼光”盯着玩家
+        w.weirdLookLerp = THREE.MathUtils.lerp(w.weirdLookLerp, isNoticing ? 1 : 0, Math.min(1, dt * 6));
+        if (w.weirdLookLerp > 0.02) {
+          const toPlayer = playerPos.clone().sub(w.root.position);
+          const worldYawToPlayer = Math.atan2(toPlayer.x, toPlayer.z) + Math.PI;
+          let relYaw = worldYawToPlayer - w.root.rotation.y;
+          while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+          while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+          relYaw = THREE.MathUtils.clamp(relYaw, -1.55, 1.55);
+          w.headGroup.rotation.y = relYaw * w.weirdLookLerp;
+        } else {
+          w.headGroup.rotation.y = THREE.MathUtils.lerp(w.headGroup.rotation.y, 0, dt * 6);
+        }
+
+        // 眯眼 + 一高一低怀疑挑眉（奇怪的眼光！）
+        w.eyeL.scale.y = THREE.MathUtils.lerp(1, 0.52, w.weirdLookLerp);
+        w.eyeR.scale.y = THREE.MathUtils.lerp(1, 0.52, w.weirdLookLerp);
+        w.browL.position.y = 0.085 + w.weirdLookLerp * 0.024;
+        w.browR.position.y = 0.085 - w.weirdLookLerp * 0.014;
+
+        // 偶尔弹出奇怪目光气泡
+        w.stareCooldown = Math.max(0, w.stareCooldown - dt);
+        if (isNoticing && STATE.fartCloudTimer <= 0 && w.stareCooldown <= 0 && distToPlayer < 3.6) {
+          w.stareCooldown = 5.5 + Math.random() * 3.0;
+          const text = weirdBubbles[Math.floor(Math.random() * weirdBubbles.length)];
+          showComicBubble(w.root.position.clone().add(new THREE.Vector3(0, 1.9, 0)), text);
+        }
+      });
+    }
+
+    /* =========================================================================
+       8. 事件监听与初始化
+    ========================================================================= */
+    function bindEvents() {
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // 鼠标移动更新准星与瞄准坐标
+      window.addEventListener('mousemove', (e) => {
+        STATE.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        STATE.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        dom.crosshair.style.left = `${e.clientX}px`;
+        dom.crosshair.style.top = `${e.clientY}px`;
+      });
+
+      // 禁用画布右键菜单，保证右键流畅投掷渣滓
+      dom.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // 画布鼠标点击：左键抠边边，右键投掷渣滓
+      dom.canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 0) {
+          doScratch();
+        } else if (e.button === 2) {
+          doThrow();
+        }
+      });
+
+      // 键盘快捷键
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        const k = e.key.toLowerCase();
+        if (k === 'a' || k === 'j' || k === 'f') {
+          doScratch();
+        } else if (k === ' ' || k === 'k') {
+          e.preventDefault();
+          doThrow();
+        } else if (k === 'q') {
+          doUltimate();
+        } else if (k === 'r') {
+          doFart();
+        } else if (k === 'e') {
+          STATE.lookHold = true;
+          updateHUD();
+        } else if (k === 'c') {
+          STATE.lookToggle = !STATE.lookToggle;
+          updateHUD();
+        } else if (k === 'm') {
+          BGMManager.toggleMute();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.key.toLowerCase() === 'e') {
+          STATE.lookHold = false;
+          updateHUD();
+        }
+      });
+
+      // 触屏 / 触控板屏幕按钮
+      dom.btnScratch.addEventListener('click', (e) => { e.stopPropagation(); doScratch(); });
+      dom.btnLook.addEventListener('click', (e) => {
+        e.stopPropagation();
+        STATE.lookToggle = !STATE.lookToggle;
+        updateHUD();
+      });
+      dom.btnFart.addEventListener('click', (e) => { e.stopPropagation(); doFart(); });
+      dom.btnThrow.addEventListener('click', (e) => { e.stopPropagation(); doThrow(); });
+      dom.btnUlt.addEventListener('click', (e) => { e.stopPropagation(); doUltimate(); });
+
+      // 模式选择与游戏内随时切换
+      dom.modeClassBtn.addEventListener('click', () => selectStartMode('CLASS'));
+      dom.modeBreakBtn.addEventListener('click', () => selectStartMode('BREAK'));
+      dom.modeSwitchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        switchMode(STATE.mode === 'CLASS' ? 'BREAK' : 'CLASS');
+      });
+
+      // 开始 / 重开 / 音乐开关 / 音效静音
+      dom.startBtn.addEventListener('click', startGame);
+      document.getElementById('restart-btn').addEventListener('click', startGame);
+      dom.bgmBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        BGMManager.toggleMute();
+      });
+      dom.muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        SoundFX.muted = !SoundFX.muted;
+        dom.muteIcon.textContent = SoundFX.muted ? '🔇' : '🔊';
+      });
+    }
+
+    window.onload = function () {
+      initThree();
+      bindEvents();
+      animate();
+    };
+  </script>
+</body>
+</html>
